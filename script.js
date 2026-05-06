@@ -326,10 +326,31 @@ function renderHome(data) {
 
   const urgency = function(km) {
     if (!km) return 'accent';
+    const s = String(km).toLowerCase();
+    if (s.includes('просроч') || s.includes('overdue')) return 'red';
     const v = parseInt(km);
+    if (isNaN(v) || v <= 0) return 'red';
     if (v < 1000) return 'red';
     if (v < 3000) return 'orange';
     return 'green';
+  };
+
+  // Нормализует значение из БД: если "Просрочено" — возвращает {val:'!', unit:'', overdue:true}
+  const normalizeRem = function(raw) {
+    if (!raw) return {val:'—', unit:' км', overdue:false};
+    const s = String(raw).toLowerCase();
+    if (s.includes('просроч') || s.includes('overdue') || parseInt(raw) < 0) {
+      return {val:'!', unit:'', overdue:true};
+    }
+    return {val:String(raw), unit:' км', overdue:false};
+  };
+  const normalizeRemDays = function(raw) {
+    if (!raw) return {val:'—', unit:' дн.', overdue:false};
+    const s = String(raw).toLowerCase();
+    if (s.includes('просроч') || s.includes('overdue') || parseInt(raw) < 0) {
+      return {val:'!', unit:'', overdue:true};
+    }
+    return {val:String(raw), unit:' дн.', overdue:false};
   };
 
   const oilKm  = data.nextOilChange;
@@ -340,16 +361,22 @@ function renderHome(data) {
   const layout = getHomeLayout();
 
   // ── Reminder data map ──────────────────────────────
+  const _oil  = normalizeRem(oilKm);
+  const _diag = normalizeRem(diagKm);
+  const _insur = normalizeRemDays(insur);
+  const _gbo  = normalizeRem(gboKm);
+  const _kpp  = normalizeRem(data.nextGearboxOilChange);
+
   const REM = {
-    oil:   {val: oilKm||'—',  unit:' км',  name:'Масло',       cls: urgency(oilKm),
+    oil:   {val: _oil.val,  unit: _oil.unit,  overdue: _oil.overdue,  name:'Масло',       cls: _oil.overdue  ? 'red' : urgency(oilKm),
       svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3h18v4H3z"/><path d="M3 7l2 14h14l2-14"/><path d="M12 11v6"/><path d="M9 11v6"/><path d="M15 11v6"/></svg>'},
-    diag:  {val: diagKm||'—', unit:' км',  name:'Диагностика', cls: urgency(diagKm),
+    diag:  {val: _diag.val, unit: _diag.unit, overdue: _diag.overdue, name:'Диагностика', cls: _diag.overdue ? 'red' : urgency(diagKm),
       svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>'},
-    insur: {val: insur||'—',  unit:' дн.', name:'Страховка',   cls: (insur && parseInt(insur)<30?'red':insur && parseInt(insur)<60?'orange':'green'),
+    insur: {val: _insur.val,unit: _insur.unit,overdue: _insur.overdue,name:'Страховка',   cls: _insur.overdue ? 'red' : (insur && parseInt(insur)<30?'red':insur && parseInt(insur)<60?'orange':'green'),
       svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'},
-    gbo:   {val: gboKm||'—',  unit:' км',  name:'ГБО',         cls: urgency(gboKm),
+    gbo:   {val: _gbo.val,  unit: _gbo.unit,  overdue: _gbo.overdue,  name:'ГБО',         cls: _gbo.overdue  ? 'red' : urgency(gboKm),
       svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 11h1a2 2 0 0 1 2 2v3a1.5 1.5 0 0 0 3 0v-7l-3-3"/><path d="M4 20v-14a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14"/><path d="M3 20l12 0"/><path d="M18 7v1a1 1 0 0 0 1 1h1"/><path d="M4 11l10 0"/></svg>'},
-    kpp:   {val: (data.nextGearboxOilChange||'—'), unit:' км', name:'КПП', cls: urgency(data.nextGearboxOilChange),
+    kpp:   {val: _kpp.val,  unit: _kpp.unit,  overdue: _kpp.overdue,  name:'КПП',         cls: _kpp.overdue  ? 'red' : urgency(data.nextGearboxOilChange),
       svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>'},
   };
 
@@ -369,12 +396,60 @@ function renderHome(data) {
 
   let remHTML = '';
   if (activeRem.length) {
-    remHTML = '<div class="slbl">Ближайшие сроки</div><div class="group" style="padding:16px"><div class="reminders-row">';
-    activeRem.forEach(function(r){
-      var d = REM[r.id]; if(!d) return;
-      remHTML += '<div class="reminder-item"><div class="reminder-circle '+d.cls+'">'+d.svg+'</div><div class="reminder-val">'+d.val+d.unit+'</div><div class="reminder-name">'+d.name+'</div></div>';
+    function makeRing(pct, color, overdue) {
+      var r = 22, cx = 28, cy = 28;
+      var circ = 2 * Math.PI * r;
+      var filled = overdue ? circ * 0.04 : circ * (pct / 100);
+      var gap = circ - filled;
+      return '<svg width="56" height="56" viewBox="0 0 56 56">' +
+        '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="rgba(0,0,0,0.07)" stroke-width="4"/>' +
+        '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+color+'" stroke-width="4"' +
+          ' stroke-linecap="round"' +
+          ' stroke-dasharray="'+filled.toFixed(1)+' '+gap.toFixed(1)+'"' +
+          ' transform="rotate(-90 '+cx+' '+cy+')">' +
+          (overdue ? '<animate attributeName="opacity" values="1;0.2;1" dur="1.4s" repeatCount="indefinite"/>' : '') +
+        '</circle>' +
+      '</svg>';
+    }
+
+    remHTML = '<div class="slbl">Ближайшие сроки</div>' +
+      '<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;-webkit-overflow-scrolling:touch;scrollbar-width:none" class="rem-scroll-row">';
+
+    activeRem.forEach(function(r) {
+      var d = REM[r.id]; if (!d) return;
+      var maxVals = {oil:12000, diag:10000, kpp:60000, gbo:10000, insur:365};
+      var maxV = maxVals[r.id] || (d.unit === ' дн.' ? 365 : 10000);
+      var numVal = parseInt(d.val);
+      var pct = d.overdue ? 0 : (!isNaN(numVal) ? Math.max(2, Math.min(100, (numVal / maxV) * 100)) : 2);
+      var clr   = d.cls === 'red' ? 'var(--red)' : d.cls === 'orange' ? 'var(--orange)' : 'var(--green)';
+      var bgClr = d.cls === 'red' ? 'var(--red-bg)' : d.cls === 'orange' ? 'var(--orange-bg)' : 'var(--green-bg)';
+
+      var centerContent = d.overdue
+        ? '<div style="font-size:20px;font-weight:800;color:'+clr+'">!</div>'
+        : '<div style="width:32px;height:32px;border-radius:50%;background:'+bgClr+';color:'+clr+';display:flex;align-items:center;justify-content:center">' +
+            d.svg.replace('width="24"','width="16"').replace('height="24"','height="16"') +
+          '</div>';
+
+      remHTML +=
+        '<div style="flex:0 0 auto;background:var(--grouped);border-radius:14px;padding:12px 14px;' +
+          'display:flex;flex-direction:column;align-items:center;gap:5px;min-width:88px;' +
+          'border:0.5px solid '+(d.overdue ? 'var(--red)' : 'var(--sep)')+'">' +
+          '<div style="position:relative;width:56px;height:56px">' +
+            makeRing(pct, clr, d.overdue) +
+            '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">' +
+              centerContent +
+            '</div>' +
+          '</div>' +
+          '<div style="font-size:11px;font-weight:500;color:var(--text2);white-space:nowrap">' + d.name + '</div>' +
+          (d.overdue
+            ? '<div style="font-size:9px;font-weight:700;color:'+clr+';background:'+bgClr+';padding:2px 7px;border-radius:4px">Замените</div>'
+            : '<div style="font-size:15px;font-weight:700;color:'+clr+';letter-spacing:-0.5px;line-height:1">' +
+                d.val + '<span style="font-size:10px;font-weight:400;color:var(--text2)">' + d.unit + '</span>' +
+              '</div>'
+          ) +
+        '</div>';
     });
-    remHTML += '</div></div>';
+    remHTML += '</div>';
   }
 
   let miniHTML = '';
@@ -385,10 +460,13 @@ function renderHome(data) {
   }
 
   const sparkHTML = secMap['spark'] !== false ? `
-    <div class="slbl">Тренд расхода газа · 7 заправок</div>
+    <div class="slbl">Тренд расхода топлива · 7 заправок</div>
     <div class="group" style="padding:14px 16px 16px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-        <span style="font-size:12px;color:var(--text2)">последние 7 газовых заправок</span>
+        <div class="ios-seg" id="homeSparkSeg" style="transform:scale(0.88);transform-origin:left center">
+          <div class="ios-seg-btn active" data-sparkfuel="gas">Газ</div>
+          <div class="ios-seg-btn" data-sparkfuel="petrol">Бензин</div>
+        </div>
         <span style="font-size:12px;color:var(--text2);font-weight:600" id="homeSparkAvg"></span>
       </div>
       <div id="homeSparkWrap" style="position:relative">
@@ -398,46 +476,85 @@ function renderHome(data) {
     </div>` : '';
 
   const quickHTML = secMap['quick'] !== false ? `
-    <div class="slbl">Быстрый доступ</div>
-    <div class="group">
-      <div class="row" onclick="location.href='?page=addfuel'" style="cursor:pointer">
-        <div class="row-icon" style="background:var(--accent-bg)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
-        <div class="row-body"><div class="row-title">Добавить заправку</div></div>
-        <div class="row-right"><div class="chevron">${CHV}</div></div>
-      </div>
-      <div class="row" onclick="location.href='?page=fuel'" style="cursor:pointer">
-        <div class="row-icon" style="background:var(--orange-bg)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--orange)" stroke-width="2" stroke-linecap="round"><path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M3 22h18"/><path d="M7 14h4"/><path d="M7 10h4"/></svg></div>
-        <div class="row-body"><div class="row-title">История заправок</div></div>
-        <div class="row-right"><div class="chevron">${CHV}</div></div>
-      </div>
-      <div class="row" onclick="location.href='?page=service'" style="cursor:pointer">
+    <div class="slbl">Последнее обслуживание</div>
+    <div class="group" id="homeLastServiceBlock">
+      <div class="row" style="opacity:0.4">
         <div class="row-icon" style="background:var(--green-bg)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>
-        <div class="row-body"><div class="row-title">Обслуживание и ремонт</div></div>
-        <div class="row-right"><div class="chevron">${CHV}</div></div>
+        <div class="row-body"><div class="row-title">загрузка…</div></div>
       </div>
-	  <!-- 👇 Новая строка для TCO -->
-	  <div class="row" onclick="location.href='?page=tco'" style="cursor:pointer">
-  <div class="row-icon" style="background:var(--accent-bg)">
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round">
-      <path d="M12 2v20M17 5H9.5a3.5 3.5 0 1 0 0 7h5a3.5 3.5 0 1 1 0 7H6"/>
-    </svg>
-  </div>
-  <div class="row-body">
-    <div class="row-title">Стоимость владения</div>
-  </div>
-  <div class="row-right"><div class="chevron">${CHV}</div></div>
-</div>
-	  
     </div>` : '';
+
+  const heroKm = data.endKm ? Number(data.endKm).toLocaleString('ru') : '—';
+  const heroDist = data.distance ? `${Number(data.distance).toLocaleString('ru')} км` : '—';
+
+  const heroHTML =
+    '<div class="hero blue">' +
+      '<div class="hero-lbl">Текущий пробег</div>' +
+      '<div class="hero-val">'+heroKm+'<span class="hero-unit"> км</span></div>' +
+      '<div class="hero-sub" id="heroMonthDelta">'+heroDist+' с покупки</div>' +
+      '<div class="hero-sub" id="heroMonthBadge" style="display:none">' +
+        '<span id="heroMonthBadgeVal"></span>' +
+      '</div>' +
+      '<div class="hero-icon">' +
+        '<svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">' +
+          '<rect x="1" y="8" width="22" height="10" rx="3"/>' +
+          '<path d="M5 8 L8 3 L16 3 L19 8"/>' +
+          '<rect x="4" y="4" width="5" height="4" rx="1"/>' +
+          '<rect x="15" y="4" width="5" height="4" rx="1"/>' +
+          '<circle cx="6" cy="18" r="2"/>' +
+          '<circle cx="18" cy="18" r="2"/>' +
+          '<rect x="1" y="10" width="3" height="2" rx="1"/>' +
+          '<rect x="20" y="10" width="3" height="2" rx="1"/>' +
+        '</svg>' +
+      '</div>' +
+    '</div>';
+
+  const widgetsHTML =
+    '<div class="hw-grid">' +
+
+      '<div class="hw" id="hw-km-week" onclick="location.href=\'?page=fuel\'">' +
+        '<div class="hw-top">' +
+          '<div class="hw-icon accent"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>' +
+          '<div class="hw-lbl">Пробег / нед.</div>' +
+        '</div>' +
+        '<div class="hw-val accent" id="hwKmWeekVal">—<span class="hw-u"> км</span></div>' +
+        '<div class="hw-sub" id="hwKmWeekSub">загрузка…</div>' +
+      '</div>' +
+
+      '<div class="hw" id="hw-fuel-week" onclick="location.href=\'?page=fuel\'">' +
+        '<div class="hw-top">' +
+          '<div class="hw-icon orange"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M17 12h1a2 2 0 0 1 2 2v1a2 2 0 0 0 4 0V9l-3-3"/><path d="M3 22h18"/><path d="M7 14h4"/><path d="M7 10h4"/></svg></div>' +
+          '<div class="hw-lbl">Топливо / нед.</div>' +
+        '</div>' +
+        '<div class="hw-val orange" id="hwFuelWeekVal">—<span class="hw-u"> zł</span></div>' +
+        '<div class="hw-sub" id="hwFuelWeekSub">загрузка…</div>' +
+      '</div>' +
+
+      '<div class="hw" id="hw-range" onclick="location.href=\'?page=fuel\'">' +
+        '<div class="hw-top">' +
+          '<div class="hw-icon green"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg></div>' +
+          '<div class="hw-lbl">Запас хода</div>' +
+        '</div>' +
+        '<div class="hw-val green" id="hwRangeVal">—<span class="hw-u"> км</span></div>' +
+        '<div class="hw-sub" id="hwRangeSub">загрузка…</div>' +
+      '</div>' +
+
+      '<div class="hw" id="hw-km-cost" onclick="location.href=\'?page=fuel\'">' +
+        '<div class="hw-top">' +
+          '<div class="hw-icon orange hw-icon-cost"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 1 0 0 7h5a3.5 3.5 0 1 1 0 7H6"/></svg></div>' +
+          '<div class="hw-lbl">Стоимость 1 км</div>' +
+        '</div>' +
+        '<div class="hw-val orange" id="hwKmCostVal">—<span class="hw-u"> zł</span></div>' +
+        '<div class="hw-sub" id="hwKmCostSub">загрузка…</div>' +
+      '</div>' +
+
+    '</div>';
 
   DOM.pageContent.innerHTML =
     '<div class="anim">' +
-    '<div class="hero blue"><div class="hero-lbl">Текущий пробег</div>' +
-    '<div class="hero-val">'+(data.endKm?Number(data.endKm).toLocaleString('ru'):'—')+' <span class="hero-unit">км</span></div>' +
-    '<div class="hero-sub">за период наблюдения '+(data.distance||'—')+' км</div>' +
-    '<div class="hero-icon"><svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 4v4h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></div>' +
-    '</div>' +
-    miniHTML + remHTML + sparkHTML + quickHTML +
+    heroHTML +
+    widgetsHTML +
+    remHTML + sparkHTML + quickHTML +
     '</div>';
 
   _populateHomeFromFuelCache();
@@ -446,6 +563,19 @@ function renderHome(data) {
   if (!readCache('fuel')) {
     _loadFuelForHome();
   }
+
+  // Spark segment toggle
+  setTimeout(function() {
+    document.querySelectorAll('#homeSparkSeg .ios-seg-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        document.querySelectorAll('#homeSparkSeg .ios-seg-btn').forEach(function(b){ b.classList.remove('active'); });
+        this.classList.add('active');
+        window._homeSparkMode = this.dataset.sparkfuel;
+        var cached = readCache('fuel');
+        if (cached && cached.data) _drawHomeSparkline(cached.data, this.dataset.sparkfuel);
+      });
+    });
+  }, 100);
 }
 
 // Фоновая загрузка топлива для главной страницы
@@ -477,37 +607,212 @@ function _populateHomeFromFuelCache() {
     if (!Array.isArray(fuelData) || !fuelData.length) return;
 
     const sorted = [...fuelData].sort((a,b) => parseCustomDate(b.date) - parseCustomDate(a.date));
-    const last   = sorted[0];
-    const valEl  = document.getElementById('homeLastFuelVal');
-    const subEl  = document.getElementById('homeLastFuelSub');
-    if (valEl && last) {
-      const isGas = (last.fuelType||'').toLowerCase().includes('газ');
-      valEl.innerHTML = (last.fuelAmount || '—') + '<span class="u"> л</span>';
-      valEl.style.color = isGas ? 'var(--orange)' : 'var(--red)';
-      if (subEl) subEl.textContent = formatDate(last.date) + ' · ' + (last.totalCost || '—') + ' zł';
+
+    // ── 1. Hero: прирост пробега за последний месяц ──────────────────────
+    const now = new Date();
+    const monthAgo = new Date(); monthAgo.setMonth(monthAgo.getMonth() - 1);
+    const withKm = fuelData.filter(e => parseFloat(e.mileage) > 0)
+      .sort((a,b) => parseCustomDate(a.date) - parseCustomDate(b.date));
+    if (withKm.length >= 2) {
+      const recent = withKm.filter(e => parseCustomDate(e.date) >= monthAgo);
+      if (recent.length >= 1) {
+        const before = withKm.filter(e => parseCustomDate(e.date) < monthAgo);
+        const fromKm  = before.length ? parseFloat(before[before.length-1].mileage) : parseFloat(withKm[0].mileage);
+        const toKm    = parseFloat(recent[recent.length-1].mileage);
+        const delta   = Math.round(toKm - fromKm);
+        if (delta > 0) {
+          const sub = document.getElementById('heroMonthDelta');
+          if (sub) {
+            const currentKm = parseFloat(withKm[withKm.length-1].mileage);
+            const startKm   = parseFloat(withKm[0].mileage);
+            const totalDist = isNaN(currentKm - startKm) ? '' : (Math.round(currentKm - startKm)).toLocaleString('ru') + ' км с покупки · ';
+            sub.textContent = `${totalDist}+${delta.toLocaleString('ru')} км/мес`;
+          }
+        }
+      }
     }
 
-    _drawHomeSparkline(fuelData);
+    // ── 2. Виджет: Пробег / нед ──────────────────────────────────────────
+    const weekKm = _calcWeeklyKm(fuelData);
+    const hwKmVal = document.getElementById('hwKmWeekVal');
+    const hwKmSub = document.getElementById('hwKmWeekSub');
+    if (hwKmVal && weekKm !== null) {
+      hwKmVal.innerHTML = weekKm.km.toLocaleString('ru') + '<span class="hw-u"> км</span>';
+      if (hwKmSub) hwKmSub.textContent = weekKm.label;
+    } else if (hwKmVal) {
+      hwKmVal.innerHTML = '—<span class="hw-u"> км</span>';
+      if (hwKmSub) hwKmSub.textContent = 'нет данных';
+    }
+
+    // ── 3. Виджет: Топливо / нед ─────────────────────────────────────────
+    const weekFuel = _calcWeeklyFuelCost(fuelData);
+    const hwFuelVal = document.getElementById('hwFuelWeekVal');
+    const hwFuelSub = document.getElementById('hwFuelWeekSub');
+    if (hwFuelVal && weekFuel !== null) {
+      hwFuelVal.innerHTML = weekFuel.cost.toFixed(0) + '<span class="hw-u"> zł</span>';
+      if (hwFuelSub) hwFuelSub.textContent = weekFuel.label;
+    } else if (hwFuelVal) {
+      hwFuelVal.innerHTML = '—<span class="hw-u"> zł</span>';
+      if (hwFuelSub) hwFuelSub.textContent = 'нет данных';
+    }
+
+    // ── 4. Виджет: Запас хода ────────────────────────────────────────────
+    const TANK = 34;
+    const gasData = fuelData.filter(e => (e.fuelType||'').toLowerCase().includes('газ') && parseFloat(e.fuelConsumption) > 0)
+      .sort((a,b) => parseCustomDate(a.date) - parseCustomDate(b.date));
+    const hwRangeVal = document.getElementById('hwRangeVal');
+    const hwRangeSub = document.getElementById('hwRangeSub');
+    if (hwRangeVal && gasData.length >= 1) {
+      const last5 = gasData.slice(-5);
+      const avgCons = last5.reduce((s,e) => s + parseFloat(e.fuelConsumption), 0) / last5.length;
+      const rangeKm = Math.round((TANK / avgCons) * 100);
+      hwRangeVal.innerHTML = rangeKm.toLocaleString('ru') + '<span class="hw-u"> км</span>';
+      if (hwRangeSub) hwRangeSub.textContent = `полный бак ${TANK}л · ${avgCons.toFixed(1)} л/100`;
+    } else if (hwRangeVal) {
+      hwRangeVal.innerHTML = '—<span class="hw-u"> км</span>';
+      if (hwRangeSub) hwRangeSub.textContent = 'нет данных газа';
+    }
+
+    // ── 5. Виджет: Стоимость 1 км ────────────────────────────────────────
+    const last = sorted[0];
+    const hwCostVal = document.getElementById('hwKmCostVal');
+    const hwCostSub = document.getElementById('hwKmCostSub');
+    if (hwCostVal && last) {
+      const isGas = (last.fuelType||'').toLowerCase().includes('газ');
+      // Найти последние 5 заправок того же типа
+      const sameType = sorted.filter(e => {
+        const t = (e.fuelType||'').toLowerCase();
+        return isGas ? t.includes('газ') : (!t.includes('газ') && parseFloat(e.fuelConsumption) >= 4.0);
+      }).slice(0, 5);
+      if (sameType.length >= 1) {
+        const avgPrice = sameType.reduce((s,e) => s + (parseFloat(e.pricePerLiter)||0), 0) / sameType.filter(e => parseFloat(e.pricePerLiter) > 0).length;
+        const avgCons2 = sameType.reduce((s,e) => s + (parseFloat(e.fuelConsumption)||0), 0) / sameType.filter(e => parseFloat(e.fuelConsumption) > 0).length;
+        if (avgPrice > 0 && avgCons2 > 0) {
+          const costPer1km = (avgCons2 / 100 * avgPrice).toFixed(3);
+          hwCostVal.innerHTML = costPer1km + '<span class="hw-u"> zł</span>';
+          const hwCostCard = document.getElementById('hw-km-cost');
+          if (hwCostCard) {
+            const iconWrap = hwCostCard.querySelector('.hw-icon-cost');
+            if (iconWrap) {
+              iconWrap.className = 'hw-icon hw-icon-cost ' + (isGas ? 'orange' : 'red');
+            }
+            const val = hwCostCard.querySelector('.hw-val');
+            if (val) val.className = 'hw-val ' + (isGas ? 'orange' : 'red');
+          }
+          if (hwCostSub) hwCostSub.textContent = isGas ? 'режим ГБО' : 'чистый бензин';
+        }
+      }
+    }
+
+    _drawHomeSparkline(fuelData, window._homeSparkMode || 'gas');
+
+    // ── 6. Последнее обслуживание ────────────────────────────────────────
+    const svcCache = readCache('service');
+    const svcBlock = document.getElementById('homeLastServiceBlock');
+    if (svcBlock && svcCache && Array.isArray(svcCache.data) && svcCache.data.length) {
+      const lastSvc = [...svcCache.data].sort((a,b) => parseCustomDate(b.date) - parseCustomDate(a.date))[0];
+      if (lastSvc) {
+        const svcIcons = {
+          'Ремонт':      {bg:'var(--red-bg)',    clr:'var(--red)',    svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>'},
+          'Плановое ТО': {bg:'var(--accent-bg)', clr:'var(--accent)', svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'},
+          'Расходники':  {bg:'var(--orange-bg)', clr:'var(--orange)', svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3h18v4H3z"/><path d="M3 7l2 14h14l2-14"/></svg>'},
+          'Перёбувка':   {bg:'var(--green-bg)',  clr:'var(--green)',  svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>'},
+        };
+        const ic = svcIcons[lastSvc.type] || {
+          bg:'var(--green-bg)', clr:'var(--green)',
+          svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>'
+        };
+        const cost = lastSvc.total ? lastSvc.total + ' zł' : '';
+        const km   = lastSvc.mileage ? (function(){ var v = parseFloat(String(lastSvc.mileage).replace(/\s/g,'')); return isNaN(v) ? '' : Math.round(v).toLocaleString('ru') + ' км'; })() : '';
+        svcBlock.innerHTML =
+          '<div class="row" onclick="location.href=\'?page=service\'" style="cursor:pointer">' +
+            '<div class="row-icon" style="background:' + ic.bg + ';color:' + ic.clr + '">' + ic.svg + '</div>' +
+            '<div class="row-body">' +
+              '<div class="row-title">' + (lastSvc.description || lastSvc.type || 'Обслуживание') + '</div>' +
+              '<div class="row-sub">' + [lastSvc.date, km, cost].filter(Boolean).join(' · ') + '</div>' +
+            '</div>' +
+            '<div class="row-right"><div class="chevron">' + CHV + '</div></div>' +
+          '</div>';
+      }
+    }
   } catch(err) { console.warn('home cache:', err); }
 }
 
-function _drawHomeSparkline(fuelData) {
+// Пробег за текущую/прошлую неделю
+function _calcWeeklyKm(fuelData) {
+  const now = new Date();
+  const ws = getWeekStart(now);
+  const we = new Date(ws); we.setDate(ws.getDate()+6); we.setHours(23,59,59,999);
+  const weekFills = fuelData.filter(e => isDateInRange(e.date, ws, we));
+  const km = weekFills.reduce((s,e) => s + (parseFloat(e.distance)||0), 0);
+  if (km > 0) return { km: Math.round(km), label: 'текущая неделя' };
+  const ps = getWeekStart(now, 1);
+  const pe = new Date(ps); pe.setDate(ps.getDate()+6); pe.setHours(23,59,59,999);
+  const prevFills = fuelData.filter(e => isDateInRange(e.date, ps, pe));
+  const prevKm = prevFills.reduce((s,e) => s + (parseFloat(e.distance)||0), 0);
+  if (prevKm > 0) return { km: Math.round(prevKm), label: 'прошлая неделя' };
+  return null;
+}
+
+// Расход на топливо за текущую/прошлую неделю
+function _calcWeeklyFuelCost(fuelData) {
+  const now = new Date();
+  const ws = getWeekStart(now);
+  const we = new Date(ws); we.setDate(ws.getDate()+6); we.setHours(23,59,59,999);
+  const weekFills = fuelData.filter(e => isDateInRange(e.date, ws, we));
+  const cost = weekFills.reduce((s,e) => s + (parseFloat(e.totalCost)||0), 0);
+  if (cost > 0) return { cost, label: 'текущая неделя' };
+  const ps = getWeekStart(now, 1);
+  const pe = new Date(ps); pe.setDate(ps.getDate()+6); pe.setHours(23,59,59,999);
+  const prevFills = fuelData.filter(e => isDateInRange(e.date, ps, pe));
+  const prevCost = prevFills.reduce((s,e) => s + (parseFloat(e.totalCost)||0), 0);
+  if (prevCost > 0) return { cost: prevCost, label: 'прошлая неделя' };
+  return null;
+}
+
+function _drawHomeSparkline(fuelData, mode) {
+  mode = mode || 'gas';
   const svgEl   = document.getElementById('homeSparkSvg');
   const emptyEl = document.getElementById('homeSparkEmpty');
   const avgEl   = document.getElementById('homeSparkAvg');
   if (!svgEl) return;
 
-  const gasAll = fuelData
-    .filter(function(e) { return (e.fuelType||'').toLowerCase().includes('газ') && n(e.fuelConsumption) > 0; })
-    .sort(function(a,b) { return parseCustomDate(a.date) - parseCustomDate(b.date); });
+  // GAS: все заправки газа с расходом > 0
+  // PETROL: бензин ≥4 л/100 (чистый бензин, без ГБО-режима)
+  const PETROL_PURE_THRESHOLD = 4.0;
 
-  if (gasAll.length < 2) {
+  let filtered;
+  if (mode === 'petrol') {
+    filtered = fuelData
+      .filter(function(e) {
+        const t = (e.fuelType||'').toLowerCase();
+        const c = parseFloat(e.fuelConsumption);
+        return (t.includes('бензин') || t.includes('petrol')) && c >= PETROL_PURE_THRESHOLD;
+      })
+      .sort(function(a,b) { return parseCustomDate(a.date) - parseCustomDate(b.date); });
+  } else {
+    filtered = fuelData
+      .filter(function(e) { return (e.fuelType||'').toLowerCase().includes('газ') && n(e.fuelConsumption) > 0; })
+      .sort(function(a,b) { return parseCustomDate(a.date) - parseCustomDate(b.date); });
+  }
+
+  const lineColor = mode === 'petrol' ? 'var(--red)' : 'var(--accent)';
+  const gradId    = mode === 'petrol' ? 'hsg_p' : 'hsg';
+
+  if (filtered.length < 2) {
     svgEl.style.display = 'none';
-    if (emptyEl) emptyEl.style.display = 'block';
+    if (emptyEl) {
+      emptyEl.style.display = 'block';
+      emptyEl.textContent = mode === 'petrol'
+        ? 'Нет данных о расходе бензина (≥4 л/100)' : 'Нет данных о расходе';
+    }
     return;
   }
 
-  const last7  = gasAll.slice(-7);
+  svgEl.style.display = 'block';
+  if (emptyEl) emptyEl.style.display = 'none';
+
+  const last7  = filtered.slice(-7);
   const points = last7.map(function(e) { return n(e.fuelConsumption); });
   const avg    = points.reduce(function(a,b){return a+b;}, 0) / points.length;
   const minPt  = Math.min.apply(null, points);
@@ -538,11 +843,11 @@ function _drawHomeSparkline(fuelData) {
   // Gradient
   var defs = document.createElementNS(ns, 'defs');
   var grad = document.createElementNS(ns, 'linearGradient');
-  grad.id = 'hsg'; grad.setAttribute('x1','0'); grad.setAttribute('y1','0');
+  grad.id = gradId; grad.setAttribute('x1','0'); grad.setAttribute('y1','0');
   grad.setAttribute('x2','0'); grad.setAttribute('y2','1');
   [['0%','0.20'],['100%','0']].forEach(function(pair) {
     var s = document.createElementNS(ns,'stop');
-    s.setAttribute('offset', pair[0]); s.setAttribute('stop-color','var(--accent)');
+    s.setAttribute('offset', pair[0]); s.setAttribute('stop-color', lineColor);
     s.setAttribute('stop-opacity', pair[1]); grad.appendChild(s);
   });
   defs.appendChild(grad); svgEl.appendChild(defs);
@@ -551,7 +856,7 @@ function _drawHomeSparkline(fuelData) {
   var aD = 'M' + xS(0) + ',' + yS(minV) + ' ' +
     points.map(function(v,i){ return 'L' + xS(i) + ',' + yS(v); }).join(' ') +
     ' L' + xS(last7.length-1) + ',' + yS(minV) + ' Z';
-  svgEl.appendChild(mk('path', {d: aD, fill: 'url(#hsg)'}));
+  svgEl.appendChild(mk('path', {d: aD, fill: 'url(#' + gradId + ')'}));
 
   // Avg dashed
   svgEl.appendChild(mk('line', {x1:pL, x2:W-pR, y1:yS(avg), y2:yS(avg),
@@ -560,14 +865,16 @@ function _drawHomeSparkline(fuelData) {
   // Line
   svgEl.appendChild(mk('polyline', {
     points: points.map(function(v,i){ return xS(i)+','+yS(v); }).join(' '),
-    fill:'none', stroke:'var(--accent)', 'stroke-width':'2',
+    fill:'none', stroke:lineColor, 'stroke-width':'2',
     'stroke-linecap':'round', 'stroke-linejoin':'round'
   }));
 
   // Dots + labels + dates
   last7.forEach(function(entry, i) {
     var cx = xS(i), cy = yS(points[i]), val = points[i];
-    var dotColor = val < 6.3 ? 'var(--green)' : val < 7.5 ? 'var(--accent)' : 'var(--red)';
+    var dotColor = mode === 'petrol'
+      ? (val < 6.0 ? 'var(--green)' : val < 8.0 ? 'var(--red)' : 'var(--red)')
+      : (val < 6.3 ? 'var(--green)' : val < 7.5 ? 'var(--accent)' : 'var(--red)');
 
     svgEl.appendChild(mk('circle', {cx:cx, cy:cy, r:'5',
       fill:dotColor, stroke:'var(--grouped)', 'stroke-width':'2.5'}));
@@ -589,27 +896,14 @@ function _drawHomeSparkline(fuelData) {
 // ── FUEL ───────────────────────────────────────────────
 function renderFuel(data) {
   if (!Array.isArray(data)) return;
-
-  // ── Глобальный фильтр года ────────────────────────────
-  const allYearsSet = {};
-  data.forEach(e => { try { const y = parseCustomDate(e.date).getFullYear(); if (!isNaN(y) && y > 2000) allYearsSet[y] = 1; } catch(ex){} });
-  const allYears = Object.keys(allYearsSet).map(Number).sort((a,b)=>b-a);
-  const curY = new Date().getFullYear();
-  // Восстанавливаем выбранный год или берём текущий
-  if (!window._activeFuelYear || !allYearsSet[window._activeFuelYear]) window._activeFuelYear = curY;
-  const activeYear = window._activeFuelYear;
-
-  // Фильтруем данные по выбранному году
-  const yearData = data.filter(e => { try { return parseCustomDate(e.date).getFullYear() === activeYear; } catch(ex){ return false; } });
-
-  const sorted = [...yearData].reverse();
+  const sorted = [...data].reverse();
   const latest = sorted[0] || {};
   const avgGas = calculateAverageConsumption(sorted);
 
   // ── Compute stats from raw data ──────────────────────
-  // Total fuel cost (filtered by year)
-  const totalFuelCost = yearData.reduce((s, e) => s + (parseFloat(e.totalCost) || 0), 0);
-  const totalFills    = yearData.length;
+  // Total fuel cost (all records)
+  const totalFuelCost = data.reduce((s, e) => s + (parseFloat(e.totalCost) || 0), 0);
+  const totalFills    = data.length;
 
   // Weekly fuel cost
   const now    = new Date();
@@ -642,8 +936,8 @@ function renderFuel(data) {
   weekKmDisplay = weekKmDisplay || '—';
 
   // Cost per km: gas vs petrol
-  const gasData    = yearData.filter(e => (e.fuelType||'').toLowerCase().includes('газ'));
-  const petrolData = yearData.filter(e => (e.fuelType||'').toLowerCase().includes('бензин') || (e.fuelType||'').toLowerCase().includes('petrol'));
+  const gasData    = data.filter(e => (e.fuelType||'').toLowerCase().includes('газ'));
+  const petrolData = data.filter(e => (e.fuelType||'').toLowerCase().includes('бензин') || (e.fuelType||'').toLowerCase().includes('petrol'));
 
   // Avg gas consumption (last 5 with valid consumption)
   const gasWithCons = gasData.filter(e => parseFloat(e.fuelConsumption) > 0);
@@ -652,8 +946,9 @@ function renderFuel(data) {
     ? (last5gas.reduce((s,e) => s + parseFloat(e.fuelConsumption), 0) / last5gas.length)
     : null;
 
-  // Порог: расход бензина < 2.5 л/100 = доп. бензин в режиме газа (прогрев)
-  const PETROL_EXTRA_THRESHOLD = 2.5;
+  // Порог: расход бензина < 4 л/100 = доп. бензин в режиме газа (прогрев / ГБО)
+  // Расход бензина < 1 л/100 = всегда доп. расход при работе в ГБО режиме
+  const PETROL_EXTRA_THRESHOLD = 4.0;
 
   const petrolWithCons = petrolData.filter(e => parseFloat(e.fuelConsumption) > 0);
   // Чистый бензин — машина едет только на бензине
@@ -722,7 +1017,6 @@ function renderFuel(data) {
   const curMonthKey  = `${nowM.getFullYear()}-${String(nowM.getMonth()+1).padStart(2,'0')}`;
   const prevMonthKey = (function(){ const d=new Date(nowM); d.setMonth(d.getMonth()-1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; })();
   const gasConsData  = gasData.filter(e=>parseFloat(e.fuelConsumption)>0);
-  // (gasConsData уже из yearData через gasData)
   function avgConsForMonth(mk){ const rows=gasConsData.filter(e=>{const d=parseCustomDate(e.date);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`===mk;}); return rows.length?(rows.reduce((s,e)=>s+parseFloat(e.fuelConsumption),0)/rows.length):null; }
   const curMonthCons  = avgConsForMonth(curMonthKey);
   const prevMonthCons = avgConsForMonth(prevMonthKey);
@@ -742,19 +1036,11 @@ function renderFuel(data) {
   DOM.pageContent.innerHTML = `
     <div class="anim">
 
-      <!-- ── ГОД фильтр ── -->
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-        <div style="font-size:12px;color:var(--text2);font-weight:500">Данные за год</div>
-        <div class="chips" id="fuelYearChips" style="margin:0">
-          ${allYears.map(y=>`<div class="chip${y===activeYear?' active':''}" data-fuel-year="${y}">${y}</div>`).join('')}
-        </div>
-      </div>
-
       <!-- ① HERO: Всего на топливо -->
       <div class="hero orange">
-        <div class="hero-lbl">Всего на топливо · ${activeYear}</div>
+        <div class="hero-lbl">Всего на топливо</div>
         <div class="hero-val">${Math.round(totalFuelCost).toLocaleString('ru')} <span class="hero-unit">zł</span></div>
-        <div class="hero-sub">${totalFills} заправок · ${consTrendHTML || 'за ' + activeYear + ' год'}</div>
+        <div class="hero-sub">${totalFills} заправок · ${consTrendHTML || 'за весь период'}</div>
         <div class="hero-icon">
           <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M17 12h1a2 2 0 0 1 2 2v1a2 2 0 0 0 4 0V9l-3-3"/><path d="M3 22h18"/><path d="M7 14h4"/><path d="M7 10h4"/></svg>
         </div>
@@ -825,7 +1111,7 @@ function renderFuel(data) {
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px;flex-wrap:wrap">
           <div class="ios-seg" id="fuelChartSeg">
             <div class="ios-seg-btn active" data-fuel="gas">Газ</div>
-            <div class="ios-seg-btn" data-fuel="petrol">Бензин ≥2.5</div>
+            <div class="ios-seg-btn" data-fuel="petrol">Бензин ≥4</div>
             <div class="ios-seg-btn" data-fuel="gbo">ГБО режим</div>
           </div>
           <div class="chips" id="chartPeriodChips" style="margin-bottom:0">
@@ -848,16 +1134,29 @@ function renderFuel(data) {
       </div>
 
       <!-- ⑥-pre: ПРОБЕГ ПО МЕСЯЦАМ -->
-      <div class="slbl"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="vertical-align:-2px;margin-right:5px;color:var(--text2)"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 4v4h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>Пробег по месяцам</div>
-      <div class="group" style="padding:14px 12px 10px" id="mileageChartWrap">
-        ${_buildFuelMileageChart(data, activeYear)}
-      </div>
+      ${(function(){
+        var yearsSet = {};
+        data.forEach(function(e){ try{ var y=parseCustomDate(e.date).getFullYear(); if(!isNaN(y)&&y>2000) yearsSet[y]=1; }catch(ex){} });
+        var years = Object.keys(yearsSet).map(Number).sort(function(a,b){return b-a;});
+        var curY = new Date().getFullYear();
+        var yearChips = years.map(function(y){
+          return '<div class="chip'+(y===curY?' active':'')+'" data-mileage-year="'+y+'">'+y+'</div>';
+        }).join('');
+        return '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">'+
+          '<div class="slbl" style="margin:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="vertical-align:-2px;margin-right:5px;color:var(--text2)"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 4v4h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>Пробег по месяцам</div>'+
+          '<div class="chips" id="mileageYearChips" style="margin:0">'+yearChips+'</div>'+
+        '</div>'+
+        '<div class="group" style="padding:14px 12px 10px" id="mileageChartWrap">'+
+          _buildFuelMileageChart(data, curY)+
+        '</div>';
+      })()}
 
       <!-- ⑥ ГБО ЭКОНОМИЯ — карточка сравнения -->
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
         <div class="slbl" style="margin:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="vertical-align:-2px;margin-right:5px;color:var(--text2)"><line x1="18" y1="6" x2="6" y2="18"/><line x1="8" y1="6" x2="18" y2="16"/></svg>Газ vs Бензин</div>
         <div class="chips" id="gvsbPeriodChips" style="margin:0">
-          <div class="chip active" data-gvsb="5">5 запр.</div>
+          <div class="chip active" data-gvsb="1">Последняя</div>
+          <div class="chip" data-gvsb="5">5 запр.</div>
           <div class="chip" data-gvsb="3">3 мес</div>
           <div class="chip" data-gvsb="6">6 мес</div>
           <div class="chip" data-gvsb="12">Год</div>
@@ -896,18 +1195,18 @@ function renderFuel(data) {
         </div>
 
         <!-- Экономия -->
-        ${savings ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;background:var(--green-bg);border-radius:10px;padding:10px 14px">
+        ${savings !== null ? `
+        <div style="display:flex;align-items:center;justify-content:space-between;background:${parseFloat(savings) >= 0 ? 'var(--green-bg)' : 'rgba(255,59,48,0.08)'};border-radius:10px;padding:10px 14px">
           <div>
-            <div style="font-size:12px;color:var(--green);font-weight:600;margin-bottom:1px">Экономия на 100 км</div>
-            <div style="font-size:11px;color:var(--text2)">режим ГБО дешевле чистого бензина</div>
+            <div style="font-size:12px;color:${parseFloat(savings) >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600;margin-bottom:1px">Экономия на 100 км</div>
+            <div style="font-size:11px;color:var(--text2)">${parseFloat(savings) >= 0 ? 'режим ГБО дешевле чистого бензина' : 'чистый бензин дешевле ГБО режима'}</div>
           </div>
-          <div style="font-size:20px;font-weight:700;color:var(--green);font-family:var(--font-r);letter-spacing:-0.5px">
-            +${savings} <span style="font-size:12px;font-weight:500">${ccy}</span>
+          <div style="font-size:20px;font-weight:700;color:${parseFloat(savings) >= 0 ? 'var(--green)' : 'var(--red)'};font-family:var(--font-r);letter-spacing:-0.5px">
+            ${parseFloat(savings) >= 0 ? '+' : '−'}${Math.abs(parseFloat(savings)).toFixed(2)} <span style="font-size:12px;font-weight:500">${ccy}</span>
           </div>
         </div>
-        <div style="text-align:right;margin-top:6px;font-size:12px;color:var(--green);font-weight:600">
-          ${Math.round(parseFloat(savings)/parseFloat(costPetrolPer100)*100)}% дешевле
+        <div style="text-align:right;margin-top:6px;font-size:12px;color:${parseFloat(savings) >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600">
+          ${Math.round(Math.abs(parseFloat(savings))/parseFloat(costPetrolPer100)*100)}% разница
         </div>` : ''}
 
       </div>
@@ -925,9 +1224,9 @@ function renderFuel(data) {
       <!-- Фильтры: период + тип/расход в одном ряду -->
       <div class="chips" id="periodChips">
         <div class="chip" data-period="week">Неделя</div>
-        <div class="chip" data-period="month">Месяц</div>
-        <div class="chip" data-period="quarter">Квартал</div>
-        <div class="chip active" data-period="all">Весь год</div>
+        <div class="chip active" data-period="month">Месяц</div>
+        <div class="chip" data-period="year">Год</div>
+        <div class="chip" data-period="all">Всё</div>
       </div>
       <div class="chips" id="sortChips" style="margin-top:2px">
         <div class="chip active" data-sort="all">Все типы</div>
@@ -951,7 +1250,7 @@ function renderFuel(data) {
   // ── Состояние фильтров ─────────────────────────────────
   // Сохраняем данные глобально для доступа из oninput
   window._fuelSorted   = sorted;
-  window._activePeriod = 'all';  // год уже выбран глобально
+  window._activePeriod = 'month';
   window._activeSort   = 'all';
 
   // Период chips
@@ -1000,6 +1299,7 @@ function renderFuel(data) {
         _updateGvsB(window._fuelRawData, this.dataset.gvsb);
       });
     });
+    _updateGvsB(data, '1');
 
     // Тип топлива
     document.querySelectorAll('#fuelChartSeg .ios-seg-btn').forEach(btn => {
@@ -1012,15 +1312,15 @@ function renderFuel(data) {
     });
   }, 80);
 
-  // Глобальный фильтр года
-  document.querySelectorAll('#fuelYearChips .chip').forEach(function(chip) {
+  // Mileage year chips
+  document.querySelectorAll('#mileageYearChips .chip').forEach(function(chip) {
     chip.addEventListener('click', function() {
-      document.querySelectorAll('#fuelYearChips .chip').forEach(function(c){ c.classList.remove('active'); });
+      document.querySelectorAll('#mileageYearChips .chip').forEach(function(c){ c.classList.remove('active'); });
       this.classList.add('active');
-      window._activeFuelYear = parseInt(this.dataset.fuelYear);
-      // Перерисовываем весь раздел с новым годом
-      var cached = readCache('fuel');
-      if (cached && cached.data) renderFuel(cached.data);
+      var yr = parseInt(this.dataset.mileageYear);
+      var wrap = document.getElementById('mileageChartWrap');
+      if (wrap) wrap.innerHTML = _buildFuelMileageChart(window._fuelRawData, yr);
+      _initFuelMileageClicks();
     });
   });
   setTimeout(function(){ _initFuelMileageClicks(); }, 120);
@@ -1038,7 +1338,7 @@ function buildSVGFuelChart(rawData, months, mode) {
   let periodData = rawData;
   if (months === 'fills5') {
     // Последние 5 заправок каждого типа — берём последние 5 газовых + 5 бензиновых
-    const THRESHOLD = 2.5;
+    const THRESHOLD = 4.0;
     const all = Array.isArray(rawData) ? rawData : [];
     const gasF    = all.filter(e => (e.fuelType||'').toLowerCase().includes('газ') && parseFloat(e.fuelConsumption) > 0);
     const petrolF = all.filter(e => { const t=(e.fuelType||'').toLowerCase(); return (t.includes('бензин')||t.includes('petrol')) && parseFloat(e.fuelConsumption) >= THRESHOLD; });
@@ -1072,7 +1372,7 @@ function buildSVGFuelChart(rawData, months, mode) {
   const legendMain = document.getElementById('chartLegendMain');
   if (legendMain) legendMain.textContent = mode === 'gbo' ? 'Газ л/100 км' : 'Расход л/100 км';
 
-  const CHART_PETROL_THRESHOLD = 2.5;
+  const CHART_PETROL_THRESHOLD = 4.0;
 
   // Для ГБО-режима нужно два набора данных
   let monthlyData = [];
@@ -1125,7 +1425,7 @@ function buildSVGFuelChart(rawData, months, mode) {
       : isGboMode ? 'Нет данных о газе за период'
       : 'Нет данных за выбранный период';
     const sub = isPetrolMode
-      ? 'Учитываются только заправки с расходом ≥ 2.5 л/100.<br>Доп. расход в режиме ГБО исключён.'
+      ? 'Учитываются только заправки с расходом ≥ 4 л/100.<br>Доп. расход в режиме ГБО исключён.'
       : isGboMode ? 'Попробуйте выбрать более длинный период.'
       : 'Попробуйте выбрать более длинный период.';
 
@@ -1691,12 +1991,6 @@ function filterDataByPeriod(data, period) {
       const ye = new Date(now.getFullYear(), 11, 31); ye.setHours(23,59,59,999);
       return data.filter(e => isDateInRange(e.date, ys, ye));
     }
-    case 'quarter': {
-      const qMonth = Math.floor(now.getMonth() / 3) * 3;
-      const qs = new Date(now.getFullYear(), qMonth, 1);
-      const qe = new Date(now.getFullYear(), qMonth + 3, 0); qe.setHours(23,59,59,999);
-      return data.filter(e => isDateInRange(e.date, qs, qe));
-    }
     default: return data;
   }
 }
@@ -2011,7 +2305,7 @@ function _updateGvsB(data, period) {
   const card = document.getElementById('gvsbCard');
   if (!card) return;
 
-  const THRESHOLD = 2.5;
+  const THRESHOLD = 4.0;
   var ccy = 'zł'; try{ccy=JSON.parse(localStorage.getItem('car_settings')||'{}').currency||'zł';}catch(e){}
 
   // Фильтруем по периоду
@@ -2069,6 +2363,14 @@ function _updateGvsB(data, period) {
   const savings = (costGboModePer100 && costPetrolPer100)
     ? (parseFloat(costPetrolPer100) - parseFloat(costGboModePer100)).toFixed(2) : null;
 
+  // Определяем кто дешевле
+  const gboIsCheaper = savings !== null && parseFloat(savings) > 0;
+  const savingsAbs   = savings !== null ? Math.abs(parseFloat(savings)).toFixed(2) : null;
+  const savingsLabel = gboIsCheaper ? 'режим ГБО дешевле чистого бензина' : 'чистый бензин дешевле ГБО режима';
+  const savingsBg    = gboIsCheaper ? 'var(--green-bg)' : 'rgba(255,59,48,0.08)';
+  const savingsColor = gboIsCheaper ? 'var(--green)' : 'var(--red)';
+  const savingsSign  = gboIsCheaper ? '+' : '−';
+
   card.innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div style="background:var(--orange-bg);border-radius:12px;padding:12px">
@@ -2087,18 +2389,18 @@ function _updateGvsB(data, period) {
         <div style="font-size:12px;color:var(--text2);margin-top:5px">${avgPetrolCons?avgPetrolCons.toFixed(1):'—'} л/100</div>
       </div>
     </div>
-    ${savings ? `
-    <div style="display:flex;align-items:center;justify-content:space-between;background:var(--green-bg);border-radius:10px;padding:10px 14px">
+    ${savingsAbs ? `
+    <div style="display:flex;align-items:center;justify-content:space-between;background:${savingsBg};border-radius:10px;padding:10px 14px">
       <div>
-        <div style="font-size:12px;color:var(--green);font-weight:600;margin-bottom:1px">Экономия на 100 км</div>
-        <div style="font-size:11px;color:var(--text2)">режим ГБО дешевле чистого бензина</div>
+        <div style="font-size:12px;color:${savingsColor};font-weight:600;margin-bottom:1px">Экономия на 100 км</div>
+        <div style="font-size:11px;color:var(--text2)">${savingsLabel}</div>
       </div>
-      <div style="font-size:20px;font-weight:700;color:var(--green);font-family:var(--font-r);letter-spacing:-0.5px">
-        +${savings} <span style="font-size:12px;font-weight:500">${ccy}</span>
+      <div style="font-size:20px;font-weight:700;color:${savingsColor};font-family:var(--font-r);letter-spacing:-0.5px">
+        ${savingsSign}${savingsAbs} <span style="font-size:12px;font-weight:500">${ccy}</span>
       </div>
     </div>
-    <div style="text-align:right;margin-top:6px;font-size:12px;color:var(--green);font-weight:600">
-      ${Math.round(parseFloat(savings)/parseFloat(costPetrolPer100)*100)}% дешевле
+    <div style="text-align:right;margin-top:6px;font-size:12px;color:${savingsColor};font-weight:600">
+      ${Math.round(parseFloat(savingsAbs)/Math.max(parseFloat(costGboModePer100||'1'),parseFloat(costPetrolPer100||'1'))*100)}% разница
     </div>` : '<div style="text-align:center;padding:10px;color:var(--text2);font-size:13px">Недостаточно данных за выбранный период</div>'}
   `;
 }
@@ -2584,19 +2886,19 @@ function renderSettings(data) {
   function subOil() {
     var parts = [];
     if (c.oilLast) parts.push('замена ' + Number(c.oilLast).toLocaleString('ru') + ' км');
-    if (home.nextOilChange) parts.push('осталось ' + Number(home.nextOilChange).toLocaleString('ru') + ' км');
+    if (home.nextOilChange) parts.push('осталось ' + (function(v){var n=parseFloat(String(v).replace(/\s/g,''));return isNaN(n)?'':Math.round(n).toLocaleString('ru')+' км';})(home.nextOilChange));
     return parts.join(' · ');
   }
   function subKpp() {
     var parts = [];
     if (c.kppLast) parts.push('замена ' + Number(c.kppLast).toLocaleString('ru') + ' км');
-    if (home.nextGearboxOilChange) parts.push('осталось ' + Number(home.nextGearboxOilChange).toLocaleString('ru') + ' км');
+    if (home.nextGearboxOilChange) parts.push('осталось ' + (function(v){var n=parseFloat(String(v).replace(/\s/g,''));return isNaN(n)?'':Math.round(n).toLocaleString('ru')+' км';})(home.nextGearboxOilChange));
     return parts.join(' · ');
   }
   function subDiag() {
     var parts = [];
     if (c.diagLast) parts.push('диагн. ' + Number(c.diagLast).toLocaleString('ru') + ' км');
-    if (home.nextDiagnostic) parts.push('осталось ' + Number(home.nextDiagnostic).toLocaleString('ru') + ' км');
+    if (home.nextDiagnostic) parts.push('осталось ' + (function(v){var n=parseFloat(String(v).replace(/\s/g,''));return isNaN(n)?'':Math.round(n).toLocaleString('ru')+' км';})(home.nextDiagnostic));
     return parts.join(' · ');
   }
   function subGbo() {
@@ -2733,7 +3035,7 @@ function renderSettings(data) {
       // Подушка рендерится отдельно — обновляем её тоже
       var cushionArea = document.getElementById('tcoSavingsArea');
       if (cushionArea && window._tcoData) {
-        cushionArea.innerHTML = _buildSavingsCard(window._tcoData, window._tcoCcy || 'zł', window._activeTcoYear);
+        cushionArea.innerHTML = _buildSavingsCard(window._tcoData, window._tcoCcy || 'zł');
         setTimeout(function(){ _initCushionSeg(); _refreshCushionChips(window._tcoData, window._tcoCcy||'zł','week'); }, 100);
       }
     });
@@ -2778,7 +3080,7 @@ function renderTCO(data) {
     _buildTcoHero(data, ccy)+
     '<div class="chips" id="tcoYearChips" style="margin-bottom:4px">'+yearChips+'</div>'+
     '<div id="tcoStatsArea"></div>'+
-    '<div id="tcoSavingsArea">'+_buildSavingsCard(data, ccy, window._activeTcoYear || 'all')+'</div>'+
+    '<div id="tcoSavingsArea">'+_buildSavingsCard(data, ccy)+'</div>'+
     '</div>';
 
   document.querySelectorAll('#tcoYearChips .chip').forEach(function(chip){
@@ -2811,7 +3113,7 @@ function renderTCO(data) {
         try {
           var fc = readCache('fuel');
           if (fc && fc.data) {
-            var THRESHOLD = 2.5;
+            var THRESHOLD = 4.0;
             var gasD = fc.data.filter(function(e){ return (e.fuelType||'').toLowerCase().includes('газ'); });
             var extraD = fc.data.filter(function(e){
               var t=(e.fuelType||'').toLowerCase(); var c=parseFloat(e.fuelConsumption);
@@ -2901,7 +3203,7 @@ function _buildDynamicCushionInner(tcoData, ccy) {
   try {
     var fc = readCache('fuel');
     if (fc && fc.data && Array.isArray(fc.data)) {
-      var THRESHOLD = 2.5;
+      var THRESHOLD = 4.0;
       var gasD  = fc.data.filter(function(e){ return (e.fuelType||'').toLowerCase().includes('газ') && parseFloat(e.fuelConsumption)>0; });
       var extraD = fc.data.filter(function(e){
         var t=(e.fuelType||'').toLowerCase(); var c=parseFloat(e.fuelConsumption);
@@ -3012,7 +3314,7 @@ function _refreshCushionChips(tcoData, ccy, activePeriod) {
         var fc = readCache('fuel');
         if (!fc) return;
         // Пересчитываем параметры
-        var THRESHOLD = 2.5;
+        var THRESHOLD = 4.0;
         var fd = fc.data;
         var gasD  = fd.filter(function(e){ return (e.fuelType||'').toLowerCase().includes('газ') && parseFloat(e.fuelConsumption)>0; });
         var extraD = fd.filter(function(e){ var t=(e.fuelType||'').toLowerCase();var c=parseFloat(e.fuelConsumption);return(t.includes('бензин')||t.includes('petrol'))&&c>0&&c<THRESHOLD; });
@@ -3123,29 +3425,14 @@ function _dynCushionBody(period, fuelPerKm, nonFuelPerKm, svcPerKm, tuningPerKm,
 }
 
 
-function _buildSavingsCard(data, ccy, yearSel) {
+function _buildSavingsCard(data, ccy) {
   var _tcoLay = getTcoLayout();
   var _cushionItem = _tcoLay.find(function(x){ return x.id === 'cushion'; });
   if (_cushionItem && !_cushionItem.enabled) return '';
 
-  yearSel = yearSel || window._activeTcoYear || 'all';
-  var byYear = data.byYear || {};
-  var curYear = new Date().getFullYear();
-
-  // Если выбран конкретный год — берём данные именно за него
-  var ins, svc, insY;
-  if (yearSel !== 'all' && byYear[yearSel]) {
-    var yd = byYear[yearSel];
-    ins  = yd.insurance || 0;
-    svc  = yd.service   || 0;
-    insY = yearSel;
-    // Если страховки за этот год нет — берём последнюю известную
-    if (!ins) { ins = data.lastInsuranceCost || 0; insY = data.lastInsuranceYear || yearSel; }
-  } else {
-    ins  = data.lastInsuranceCost || 0;
-    svc  = data.avgServicePerYear || 0;
-    insY = data.lastInsuranceYear || '';
-  }
+  var ins  = data.lastInsuranceCost || 0;
+  var svc  = data.avgServicePerYear || 0;
+  var insY = data.lastInsuranceYear || '';
   if (!ins && !svc) return '';
 
   var yearTotal = ins + svc;
@@ -3176,7 +3463,7 @@ function _buildSavingsCard(data, ccy, yearSel) {
         '<span style="color:var(--text2);display:flex;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#007AFF;margin-right:6px"></span>Обслуживание</span>'+
         '<span style="font-weight:600;color:var(--text)">'+fmt(svc)+' '+ccy+'/год</span></div>':'')+
       '<div style="font-size:11px;color:var(--text3);padding-top:6px">'+
-        (yearSel!=='all'?'Данные за '+yearSel+' г.':'Ср. за последние годы')+' · минимум без топлива'+
+        'Данные за '+noteYear+' г. · минимум без топлива'+
       '</div>'+
     '</div>';
 
@@ -3722,7 +4009,7 @@ function _updateAccSubs() {
   var c = {}, h = {};
   try { c = JSON.parse(localStorage.getItem('car_settings') || '{}'); } catch(e){}
   try { const _hc2 = readCache('home'); h = (_hc2 && _hc2.data) ? _hc2.data : {}; } catch(e){}
-  function km(v) { return v ? Number(v).toLocaleString('ru') + ' км' : ''; }
+  function km(v) { if (!v) return ''; var n = parseFloat(String(v).replace(/\s/g,'')); return isNaN(n) ? '' : Math.round(n).toLocaleString('ru') + ' км'; }
   function sub(parts) { return parts.filter(Boolean).join(' · '); }
   var subs = {
     'acc-sub-car':  c.carName || '',
