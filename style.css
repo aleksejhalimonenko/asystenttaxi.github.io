@@ -1049,3 +1049,9 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
   background: var(--green-bg);
   color: var(--green);
 }
+
+/* ── TCO TIMELINE ────────────────────────────────────── */
+.tco-tl-wrap { margin: 0 -16px; }
+.tco-tl-track { padding: 8px 16px 12px !important; }
+.tco-tl-track::-webkit-scrollbar { display: none; }
+.tco-tl-card { user-select: none; -webkit-user-select: none; }

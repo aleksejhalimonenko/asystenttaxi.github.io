@@ -2913,10 +2913,12 @@ function renderSettings(data) {
 
   // ── Layout drag-group builder ────────────────────────
   function buildGroup(title, items, gid, showReset) {
-    var h = '<div class="layout-group-header">' +
-      '<div class="slbl">' + title + '</div>' +
-      (showReset ? '<button class="layout-reset-btn" onclick="_layoutReset()">Сбросить всё</button>' : '') +
-      '</div><div class="layout-group-wrap"><div id="' + gid + '">';
+    var h = (title
+      ? '<div class="layout-group-header"><div class="slbl">' + title + '</div>' +
+        (showReset ? '<button class="layout-reset-btn" onclick="_layoutReset()">Сбросить всё</button>' : '') +
+        '</div>'
+      : '') +
+      '<div class="layout-group-wrap"><div id="' + gid + '">';
     items.forEach(function(item) {
       var clr = COLORS[item.id] || '#8e8e93';
       h += '<div class="layout-item" data-id="' + item.id + '">' +
@@ -2977,28 +2979,21 @@ function renderSettings(data) {
         '<polyline points="20 6 9 17 4 12"/>' +
       '</svg>Применить изменения</button>' +
 
-    '<div class="slbl" style="margin-top:28px">Настройка главной страницы</div>' +
+    '<div class="layout-group-header" style="margin-top:28px;margin-bottom:4px">' +
+      '<div class="slbl" style="margin:0">Настройка главной страницы</div>' +
+      '<button class="layout-reset-btn" onclick="_layoutReset()">Сбросить всё</button>' +
+    '</div>' +
     '<p class="settings-hint">Перетащите <b>⠿</b> чтобы изменить порядок · тоггл — скрыть/показать</p>' +
     buildGroup('Ближайшие сроки', layout.reminders, 'lg-reminders', false) +
     buildGroup('Мини-карточки',   layout.minicards,  'lg-minicards',  false) +
-    buildGroup('Секции',          layout.sections,   'lg-sections',   true)  +
+    buildGroup('Секции',          layout.sections,   'lg-sections',   false) +
 
-    '<div class="slbl" style="margin-top:28px">Настройка раздела Расходы</div>' +
-    '<p class="settings-hint">Тоггл — скрыть/показать блок</p>' +
-    (function() {
-      var tcoLay = getTcoLayout();
-      var h = '<div class="layout-group-wrap"><div class="layout-group-header"><span></span><button class="layout-reset-btn" onclick="_tcoLayoutReset()">Сбросить всё</button></div><div class="group" style="padding:0">';
-      tcoLay.forEach(function(item, i) {
-        h += '<div class="row">' +
-          '<div class="row-body"><div class="row-title">' + item.label + '</div></div>' +
-          '<div class="row-right">' +
-            '<label style="position:relative;display:inline-block;width:51px;height:31px">' +
-              '<input type="checkbox" class="ios-toggle tco-layout-toggle" data-id="' + item.id + '"' + (item.enabled ? ' checked' : '') + '>' +
-            '</label>' +
-          '</div></div>';
-      });
-      return h + '</div></div>';
-    })() +
+    '<div class="layout-group-header" style="margin-top:28px;margin-bottom:4px">' +
+      '<div class="slbl" style="margin:0">Настройка раздела Расходы</div>' +
+      '<button class="layout-reset-btn" onclick="_tcoLayoutReset()">Сбросить всё</button>' +
+    '</div>' +
+    '<p class="settings-hint">Перетащите <b>⠿</b> чтобы изменить порядок · тоггл — скрыть/показать</p>' +
+    buildGroup('', getTcoLayout(), 'lg-tco', false) +
 
     '<div class="slbl" style="margin-top:24px">О приложении</div>' +
     '<div class="group">' +
@@ -3018,27 +3013,32 @@ function renderSettings(data) {
       saveHomeLayout(lay);
     });
   });
+  // Layout toggles — home + TCO unified
+  document.querySelectorAll('.layout-toggle').forEach(function(chk) {
+    chk.addEventListener('change', function() {
+      var id = this.dataset.id, gid = this.dataset.gid;
+      if (gid === 'lg-tco') {
+        var lay = getTcoLayout();
+        var it = lay.find(function(x){ return x.id === id; });
+        if (it) it.enabled = this.checked;
+        saveTcoLayout(lay);
+      } else {
+        var key = gid === 'lg-reminders' ? 'reminders' : gid === 'lg-minicards' ? 'minicards' : 'sections';
+        var lay = getHomeLayout();
+        var it = lay[key].find(function(x){ return x.id === id; });
+        if (it) it.enabled = this.checked;
+        saveHomeLayout(lay);
+      }
+    });
+  });
   ['lg-reminders','lg-minicards','lg-sections'].forEach(function(gid){
     _initDragGroup(document.getElementById(gid));
   });
-
-  // TCO layout toggles
-  document.querySelectorAll('.tco-layout-toggle').forEach(function(chk) {
-    chk.addEventListener('change', function() {
-      var id = this.dataset.id;
-      var lay = getTcoLayout();
-      var item = lay.find(function(x){ return x.id === id; });
-      if (item) item.enabled = this.checked;
-      saveTcoLayout(lay);
-      // Перерисовываем без перезагрузки — как на Главной
-      _updateTcoStats();
-      // Подушка рендерится отдельно — обновляем её тоже
-      var cushionArea = document.getElementById('tcoSavingsArea');
-      if (cushionArea && window._tcoData) {
-        cushionArea.innerHTML = _buildSavingsCard(window._tcoData, window._tcoCcy || 'zł');
-        setTimeout(function(){ _initCushionSeg(); _refreshCushionChips(window._tcoData, window._tcoCcy||'zł','week'); }, 100);
-      }
-    });
+  var tcoEl = document.getElementById('lg-tco');
+  if (tcoEl) _initDragGroup(tcoEl, function(order) {
+    var cur = getTcoLayout();
+    cur.sort(function(a,b){ return order.indexOf(a.id) - order.indexOf(b.id); });
+    saveTcoLayout(cur);
   });
 
   _loadCarSettingsFromSheet();
@@ -3267,100 +3267,163 @@ function _buildDynamicCushionInner(tcoData, ccy) {
   var fmt  = function(v){ return Math.round(v).toLocaleString('ru'); };
   var fmt2 = function(v){ return v.toFixed(2); };
 
-  return '<div style="display:flex;justify-content:flex-end;margin-bottom:14px">'+
-        '<div class="chips" id="cushionPeriodChips" style="margin:0">'+
-          '<div class="chip active" data-cushion="week">Эта нед.</div>'+
-          '<div class="chip" data-cushion="prevweek">Прош. нед.</div>'+
-          '<div class="chip" data-cushion="month">Месяц</div>'+
-        '</div>'+
-      '</div>'+
+  return '<div id="cushionNav">' + _buildCushionNav('week', 0) + '</div>'+
       '<div id="dynCushionBody">'+
-        _dynCushionBody('week', fuelCostPerKm, nonFuelPerKm, svcPerKm, tuningPerKm, taxesPerKm, insPerWeek, insPerMonth, ccy, fmt, fmt2)+
+        _dynCushionBody('week', 0, fuelCostPerKm, nonFuelPerKm, svcPerKm, tuningPerKm, taxesPerKm, insPerWeek, insPerMonth, ccy, fmt, fmt2)+
       '</div>'+
       '<div style="font-size:11px;color:var(--text3);padding-top:8px;border-top:0.5px solid var(--sep);margin-top:8px">'+
         '* Пробег из журнала · страховка '+fmt(insPerYear)+' '+ccy+'/год (фикс.)'+
       '</div>';
 }
 
+// ── Навигатор периодов финансовой подушки ─────────────────────────────────
+
+function _buildCushionNav(type, offset) {
+  var types = [
+    {id:'week',    label:'Нед.'},
+    {id:'month',   label:'Мес.'},
+    {id:'quarter', label:'Кварт.'},
+    {id:'year',    label:'Год'},
+  ];
+  var label = _cushionPeriodLabel(type, offset);
+  var tabs = types.map(function(t) {
+    return '<div class="chip'+(t.id===type?' active':'')+'" onclick="_cushionSetType(\''+t.id+'\')" style="padding:5px 12px">'+t.label+'</div>';
+  }).join('');
+  return '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:6px">' +
+    '<div class="chips" style="margin:0;flex-wrap:nowrap">'+tabs+'</div>' +
+    '</div>' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">' +
+      '<button onclick="_cushionShift(-1)" style="background:var(--grouped);border:0.5px solid var(--sep);border-radius:8px;padding:6px 14px;font-size:13px;color:var(--text);cursor:pointer">‹</button>' +
+      '<div style="font-size:13px;font-weight:600;color:var(--text);text-align:center;flex:1;padding:0 8px">'+label+'</div>' +
+      '<button onclick="_cushionShift(1)" '+(offset>=0?'disabled style="opacity:0.28;cursor:default;':'style="')+'background:var(--grouped);border:0.5px solid var(--sep);border-radius:8px;padding:6px 14px;font-size:13px;color:var(--text);cursor:pointer">›</button>' +
+    '</div>';
+}
+
+function _cushionPeriodLabel(type, offset) {
+  var now = new Date();
+  if (type === 'week') {
+    var ws = getWeekStart(now, -offset);
+    var we = new Date(ws); we.setDate(ws.getDate()+6);
+    var mn = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+    var f = function(d){ return d.getDate()+' '+mn[d.getMonth()]; };
+    return f(ws)+' — '+f(we)+' '+we.getFullYear();
+  }
+  if (type === 'month') {
+    var d = new Date(now.getFullYear(), now.getMonth()+offset, 1);
+    var months = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+    return months[d.getMonth()]+' '+d.getFullYear();
+  }
+  if (type === 'quarter') {
+    var totalQ = (now.getFullYear()*4 + Math.floor(now.getMonth()/3)) + offset;
+    var qYear = Math.floor(totalQ/4);
+    var qNum  = totalQ % 4 + 1;
+    return 'Q'+qNum+' '+qYear;
+  }
+  if (type === 'year') {
+    return String(now.getFullYear()+offset);
+  }
+  return '';
+}
+
+function _cushionSetType(type) {
+  window._cushionType   = type;
+  window._cushionOffset = 0;
+  _cushionRedraw();
+}
+
+function _cushionShift(dir) {
+  var next = (window._cushionOffset||0) + dir;
+  if (next > 0) return;
+  window._cushionOffset = next;
+  _cushionRedraw();
+}
+
+function _cushionRedraw() {
+  var type   = window._cushionType   || 'week';
+  var offset = window._cushionOffset || 0;
+  var nav  = document.getElementById('cushionNav');
+  var body = document.getElementById('dynCushionBody');
+  if (nav) nav.innerHTML = _buildCushionNav(type, offset);
+  if (!body) return;
+  var td = window._tcoData; var cy = window._tcoCcy||'zł';
+  if (!td) return;
+  var THRESHOLD=4.0, fc=readCache('fuel');
+  if (!fc||!fc.data) return;
+  var fd=fc.data;
+  var gasD=fd.filter(function(e){return (e.fuelType||'').toLowerCase().includes('газ')&&parseFloat(e.fuelConsumption)>0;});
+  var extraD=fd.filter(function(e){var t=(e.fuelType||'').toLowerCase();var c=parseFloat(e.fuelConsumption);return(t.includes('бензин')||t.includes('petrol'))&&c>0&&c<THRESHOLD;});
+  var l5g=gasD.slice(-5),l5e=extraD.slice(-5);
+  var agc=l5g.length?l5g.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5g.length:null;
+  var agp=(function(){var p=l5g.filter(function(e){return parseFloat(e.pricePerLiter)>0;});return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:null;})();
+  var aec=l5e.length?l5e.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5e.length:0;
+  var aep=(function(){var p=l5e.filter(function(e){return parseFloat(e.pricePerLiter)>0;});return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:0;})();
+  var fuelPerKm=(agc&&agp)?(agc*agp+aec*aep)/100:0;
+  var allDist=fd.reduce(function(s,e){return s+(parseFloat(e.distance)||0);},0);
+  var firstDate=fd.reduce(function(mn,e){var d=parseCustomDate(e.date);return(!mn||d<mn)?d:mn;},null);
+  var avgYearKm=50000;
+  if(firstDate&&allDist>0){var mo=(new Date()-firstDate)/(1000*60*60*24*30.4);if(mo>0)avgYearKm=Math.round(allDist/mo*12);}
+  var byY=td.byYear||{},curY=new Date().getFullYear();
+  var fullY=Object.keys(byY).map(Number).filter(function(y){return y<curY;}).sort().slice(-2);
+  var avgSvc=0,avgTun=0,avgTax=0;
+  if(fullY.length){fullY.forEach(function(y){var yd=byY[y]||{};avgSvc+=(yd.service||0);avgTun+=(yd.tuning||0);avgTax+=((yd.taxes||0)+(yd.penalties||0)+(yd.other||0));});avgSvc/=fullY.length;avgTun/=fullY.length;avgTax/=fullY.length;}
+  var svcPKm=avgYearKm>0?avgSvc/avgYearKm:0,tunPKm=avgYearKm>0?avgTun/avgYearKm:0,taxPKm=avgYearKm>0?avgTax/avgYearKm:0;
+  var ins=td.lastInsuranceCost||0;
+  var fmt=function(v){return Math.round(v).toLocaleString('ru');};
+  var fmt2=function(v){return v.toFixed(2);};
+  body.innerHTML=_dynCushionBody(type,offset,fuelPerKm,svcPKm+tunPKm+taxPKm,svcPKm,tunPKm,taxPKm,ins/52,ins/12,cy,fmt,fmt2);
+}
+
 // Инициализирует сегмент Минимум / По пробегу
 function _initCushionSeg() {
+  window._cushionType   = window._cushionType   || 'week';
+  window._cushionOffset = window._cushionOffset || 0;
   document.querySelectorAll('#cushionSeg .ios-seg-btn').forEach(function(btn) {
     btn.addEventListener('click', function() {
-      document.querySelectorAll('#cushionSeg .ios-seg-btn').forEach(function(b){ b.classList.remove('active'); });
+      document.querySelectorAll('#cushionSeg .ios-seg-btn').forEach(function(b){b.classList.remove('active');});
       this.classList.add('active');
-      var seg = this.dataset.cseg;
-      var minPane     = document.getElementById('cushionMinPane');
-      var mileagePane = document.getElementById('cushionMileagePane');
-      if (minPane)     minPane.style.display     = seg === 'min'     ? 'block' : 'none';
-      if (mileagePane) mileagePane.style.display = seg === 'mileage' ? 'block' : 'none';
+      var seg=this.dataset.cseg;
+      var minPane=document.getElementById('cushionMinPane');
+      var mileagePane=document.getElementById('cushionMileagePane');
+      if(minPane)     minPane.style.display    =seg==='min'    ?'block':'none';
+      if(mileagePane) mileagePane.style.display=seg==='mileage'?'block':'none';
     });
   });
 }
 
-// Перевешивает обработчики чипов подушки после пересчёта
 function _refreshCushionChips(tcoData, ccy, activePeriod) {
-  setTimeout(function() {
-    document.querySelectorAll('#cushionPeriodChips .chip').forEach(function(chip) {
-      // Клонируем чтобы снять старые обработчики
-      var newChip = chip.cloneNode(true);
-      chip.parentNode.replaceChild(newChip, chip);
-    });
-    document.querySelectorAll('#cushionPeriodChips .chip').forEach(function(chip) {
-      if (chip.dataset.cushion === activePeriod) chip.classList.add('active');
-      chip.addEventListener('click', function() {
-        document.querySelectorAll('#cushionPeriodChips .chip').forEach(function(c){ c.classList.remove('active'); });
-        this.classList.add('active');
-        var period = this.dataset.cushion;
-        var fc = readCache('fuel');
-        if (!fc) return;
-        // Пересчитываем параметры
-        var THRESHOLD = 4.0;
-        var fd = fc.data;
-        var gasD  = fd.filter(function(e){ return (e.fuelType||'').toLowerCase().includes('газ') && parseFloat(e.fuelConsumption)>0; });
-        var extraD = fd.filter(function(e){ var t=(e.fuelType||'').toLowerCase();var c=parseFloat(e.fuelConsumption);return(t.includes('бензин')||t.includes('petrol'))&&c>0&&c<THRESHOLD; });
-        var l5g=gasD.slice(-5),l5e=extraD.slice(-5);
-        var agc=l5g.length?l5g.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5g.length:null;
-        var agp=(function(){var p=l5g.filter(function(e){return parseFloat(e.pricePerLiter)>0;});return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:null;})();
-        var aec=l5e.length?l5e.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5e.length:0;
-        var aep=(function(){var p=l5e.filter(function(e){return parseFloat(e.pricePerLiter)>0;});return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:0;})();
-        var fuelPerKm=(agc&&agp)?(agc*agp+aec*aep)/100:0;
-        var allDist=fd.reduce(function(s,e){return s+(parseFloat(e.distance)||0);},0);
-        var firstDate=fd.reduce(function(mn,e){var d=parseCustomDate(e.date);return(!mn||d<mn)?d:mn;},null);
-        var avgYearKm=50000;
-        if(firstDate&&allDist>0){var months=(new Date()-firstDate)/(1000*60*60*24*30.4);if(months>0)avgYearKm=Math.round(allDist/months*12);}
-        var byY=tcoData.byYear||{},curY=new Date().getFullYear();
-        var fullY=Object.keys(byY).map(Number).filter(function(y){return y<curY;}).sort().slice(-2);
-        var avgSvc=0,avgTun=0,avgTax=0;
-        if(fullY.length){fullY.forEach(function(y){var yd=byY[y]||{};avgSvc+=(yd.service||0);avgTun+=(yd.tuning||0);avgTax+=((yd.taxes||0)+(yd.penalties||0)+(yd.other||0));});avgSvc/=fullY.length;avgTun/=fullY.length;avgTax/=fullY.length;}
-        var svcPKm=avgYearKm>0?avgSvc/avgYearKm:0,tunPKm=avgYearKm>0?avgTun/avgYearKm:0,taxPKm=avgYearKm>0?avgTax/avgYearKm:0;
-        var nonFuelPKm=svcPKm+tunPKm+taxPKm;
-        var ins=tcoData.lastInsuranceCost||0;
-        var fmt=function(v){return Math.round(v).toLocaleString('ru');};
-        var fmt2=function(v){return v.toFixed(2);};
-        var body=document.getElementById('dynCushionBody');
-        if(body) body.innerHTML=_dynCushionBody(period,fuelPerKm,nonFuelPKm,svcPKm,tunPKm,taxPKm,ins/52,ins/12,ccy,fmt,fmt2);
-      });
-    });
-  }, 50);
+  window._tcoData       = tcoData;
+  window._tcoCcy        = ccy;
+  window._cushionType   = window._cushionType || activePeriod || 'week';
+  window._cushionOffset = window._cushionOffset || 0;
 }
 
-function _dynCushionBody(period, fuelPerKm, nonFuelPerKm, svcPerKm, tuningPerKm, taxesPerKm, insPerWeek, insPerMonth, ccy, fmt, fmt2) {
-  // Пробег за период
+function _dynCushionBody(period, offset, fuelPerKm, nonFuelPerKm, svcPerKm, tuningPerKm, taxesPerKm, insPerWeek, insPerMonth, ccy, fmt, fmt2) {
   var km = 0;
   try {
     var fc = readCache('fuel');
     if (fc && fc.data && Array.isArray(fc.data)) {
       var now = new Date();
       var dateFrom, dateTo;
-      if (period === 'prevweek') {
-        dateFrom = getWeekStart(now, 1);
+      if (period === 'week') {
+        dateFrom = getWeekStart(now, -offset);
         dateTo   = new Date(dateFrom); dateTo.setDate(dateTo.getDate()+6); dateTo.setHours(23,59,59,999);
       } else if (period === 'month') {
-        dateFrom = new Date(now.getFullYear(), now.getMonth(), 1);
-        dateTo   = new Date(); dateTo.setHours(23,59,59,999);
-      } else { // week
+        var d = new Date(now.getFullYear(), now.getMonth()+offset, 1);
+        dateFrom = d;
+        dateTo   = new Date(d.getFullYear(), d.getMonth()+1, 0); dateTo.setHours(23,59,59,999);
+      } else if (period === 'quarter') {
+        var totalQ = (now.getFullYear()*4 + Math.floor(now.getMonth()/3)) + offset;
+        var qYear  = Math.floor(totalQ/4);
+        var qNum   = totalQ % 4;
+        dateFrom = new Date(qYear, qNum*3, 1);
+        dateTo   = new Date(qYear, qNum*3+3, 0); dateTo.setHours(23,59,59,999);
+      } else if (period === 'year') {
+        var yr = now.getFullYear()+offset;
+        dateFrom = new Date(yr, 0, 1);
+        dateTo   = new Date(yr, 11, 31); dateTo.setHours(23,59,59,999);
+      } else {
         dateFrom = getWeekStart(now, 0);
-        dateTo   = new Date(); dateTo.setHours(23,59,59,999);
+        dateTo   = new Date(dateFrom); dateTo.setDate(dateTo.getDate()+6); dateTo.setHours(23,59,59,999);
       }
       km = fc.data
         .filter(function(e){ return isDateInRange(e.date, dateFrom, dateTo); })
@@ -3369,8 +3432,12 @@ function _dynCushionBody(period, fuelPerKm, nonFuelPerKm, svcPerKm, tuningPerKm,
   } catch(e) {}
   km = Math.round(km);
 
-  // Страховка — фиксированная за период
-  var insFixed = Math.round(period === 'month' ? insPerMonth : insPerWeek);
+  var insFixed;
+  if (period==='week')    insFixed=Math.round(insPerWeek);
+  else if(period==='month')   insFixed=Math.round(insPerMonth);
+  else if(period==='quarter') insFixed=Math.round(insPerMonth*3);
+  else if(period==='year')    insFixed=Math.round(insPerMonth*12);
+  else insFixed=Math.round(insPerWeek);
 
   // Остальные статьи — от пробега
   var fuelAmt   = Math.round(km * fuelPerKm);
@@ -4059,7 +4126,7 @@ function _tcoLayoutReset() {
 }
 
 // ── DRAG AND DROP — mouse + touch ──────────────────────
-function _initDragGroup(container) {
+function _initDragGroup(container, onReorder) {
   if (!container) return;
   var gid  = container.id;
   var gKey = gid==='lg-reminders'?'reminders':gid==='lg-minicards'?'minicards':'sections';
@@ -4125,9 +4192,13 @@ function _initDragGroup(container) {
 
     // Persist new order
     var order = allItems().map(function(el){return el.dataset.id;});
-    var lay   = getHomeLayout();
-    lay[gKey].sort(function(a,b){return order.indexOf(a.id)-order.indexOf(b.id);});
-    saveHomeLayout(lay);
+    if (typeof onReorder === 'function') {
+      onReorder(order);
+    } else {
+      var lay = getHomeLayout();
+      lay[gKey].sort(function(a,b){return order.indexOf(a.id)-order.indexOf(b.id);});
+      saveHomeLayout(lay);
+    }
 
     dragEl = null;
     document.body.style.userSelect='';
