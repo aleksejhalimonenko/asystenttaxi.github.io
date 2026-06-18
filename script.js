@@ -3077,7 +3077,7 @@ function renderTCO(data) {
 
   DOM.pageContent.innerHTML =
     '<div class="anim">'+
-    _buildTcoHero(data, ccy)+
+    _buildTcoHero(data, ccy, window._activeTcoYear||'all')+
     '<div class="chips" id="tcoYearChips" style="margin-bottom:4px">'+yearChips+'</div>'+
     '<div id="tcoStatsArea"></div>'+
     '<div id="tcoSavingsArea">'+_buildSavingsCard(data, ccy)+'</div>'+
@@ -3160,12 +3160,50 @@ function renderTCO(data) {
   }, 200);
 }
 
-function _buildTcoHero(data, ccy) {
+function _buildTcoHero(data, ccy, yearSel) {
   var fmt = function(v){return Math.round(v).toLocaleString('ru');};
-  return '<div class="hero blue">'+
+  var costPerKm = data.costPerKm;
+  var totalDistance = data.totalDistance || 0;
+  var totalCost     = data.totalCost || 0;
+  var subLabel      = fmt(totalDistance)+' км · '+fmt(totalCost)+' '+ccy+' всего';
+
+  // Для конкретного года — пересчитываем из byYear
+  if (yearSel && yearSel !== 'all' && data.byYear) {
+    var yd = data.byYear[parseInt(yearSel)];
+    if (yd) {
+      totalCost = yd.total || 0;
+      // Пробег за год: из данных заправок или приблизительно
+      var fc0 = readCache('fuel');
+      var yearKm = 0;
+      if (fc0 && fc0.data) {
+        var yr = parseInt(yearSel);
+        var yrFills = fc0.data.filter(function(e){
+          var d = parseCustomDate(e.date); return d.getFullYear() === yr;
+        });
+        yearKm = yrFills.reduce(function(s,e){return s+(parseFloat(e.distance)||0);},0);
+        // Если distance пустое — берём из одометра
+        if (yearKm < 500) {
+          var withM = yrFills.filter(function(e){return parseFloat(String(e.mileage||'').replace(/\s/g,''))>0;});
+          if (withM.length >= 2) {
+            withM.sort(function(a,b){return parseCustomDate(a.date)-parseCustomDate(b.date);});
+            var km1=parseFloat(String(withM[0].mileage).replace(/\s/g,'')), km2=parseFloat(String(withM[withM.length-1].mileage).replace(/\s/g,''));
+            if(km2>km1) yearKm = km2-km1;
+          }
+        }
+      }
+      if (yearKm > 1000 && totalCost > 0) {
+        costPerKm = (totalCost / yearKm).toFixed(2);
+      } else {
+        costPerKm = data.costPerKm;
+      }
+      subLabel = yearSel+' год · '+fmt(totalCost)+' '+ccy+(yearKm>1000?' · '+fmt(yearKm)+' км':'');
+    }
+  }
+
+  return '<div class="hero blue" id="tcoHeroBlock">'+
     '<div class="hero-lbl">Стоимость 1 км</div>'+
-    '<div class="hero-val">'+data.costPerKm+' <span class="hero-unit">'+ccy+'</span></div>'+
-    '<div class="hero-sub">'+fmt(data.totalDistance||0)+' км · '+fmt(data.totalCost||0)+' '+ccy+' всего</div>'+
+    '<div class="hero-val">'+costPerKm+' <span class="hero-unit">'+ccy+'</span></div>'+
+    '<div class="hero-sub">'+subLabel+'</div>'+
     '<div class="hero-icon"><svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></div>'+
   '</div>';
 }
@@ -3223,11 +3261,45 @@ function _buildDynamicCushionInner(tcoData, ccy) {
   try {
     var fc2 = readCache('fuel');
     if (fc2 && fc2.data && Array.isArray(fc2.data)) {
-      var allDist = fc2.data.reduce(function(s,e){ return s+(parseFloat(e.distance)||0); }, 0);
-      var firstDate = fc2.data.reduce(function(mn,e){ var d=parseCustomDate(e.date); return (!mn||d<mn)?d:mn; }, null);
-      if (firstDate && allDist > 0) {
-        var months = (new Date()-firstDate)/(1000*60*60*24*30.4);
-        if (months > 0) avgYearKm = Math.round(allDist/months*12);
+      var fd2 = fc2.data;
+      // Метод 1: сумма поля distance
+      var allDist = fd2.reduce(function(s,e){ return s+(parseFloat(e.distance)||0); }, 0);
+      var firstDate = fd2.reduce(function(mn,e){ var d=parseCustomDate(e.date); return (!mn||d<mn)?d:mn; }, null);
+      var lastDate2  = fd2.reduce(function(mx,e){ var d=parseCustomDate(e.date); return (!mx||d>mx)?d:mx; }, null);
+      if (firstDate && lastDate2) {
+        var months = (lastDate2 - firstDate) / (1000*60*60*24*30.4);
+        if (months > 1) {
+          // Метод 2: разница одометров (надёжнее)
+          var withMileage = fd2.filter(function(e){ return parseFloat(String(e.mileage||'').replace(/\s/g,'')) > 0; });
+          if (withMileage.length >= 2) {
+            withMileage.sort(function(a,b){ return parseCustomDate(a.date)-parseCustomDate(b.date); });
+            var kmFirst = parseFloat(String(withMileage[0].mileage).replace(/\s/g,''));
+            var kmLast  = parseFloat(String(withMileage[withMileage.length-1].mileage).replace(/\s/g,''));
+            var odomDist = kmLast - kmFirst;
+            if (odomDist > allDist * 1.5 && odomDist > 5000) {
+              // Одометр даёт больший пробег — используем его
+              avgYearKm = Math.round(odomDist / months * 12);
+            } else if (allDist > 0) {
+              avgYearKm = Math.round(allDist / months * 12);
+            } else {
+              avgYearKm = Math.round(odomDist / months * 12);
+            }
+          } else if (allDist > 0) {
+            avgYearKm = Math.round(allDist / months * 12);
+          }
+        }
+      }
+      // Санитарная проверка: если получилось совсем мало — берём из настроек
+      if (avgYearKm < 5000) {
+        var hc = readCache('home');
+        if (hc && hc.data && hc.data.distance) {
+          var totalKm = parseFloat(String(hc.data.distance).replace(/\s/g,''));
+          if (!isNaN(totalKm) && firstDate) {
+            var monthsTotal = (new Date()-firstDate)/(1000*60*60*24*30.4);
+            if (monthsTotal > 1) avgYearKm = Math.round(totalKm/monthsTotal*12);
+          }
+        }
+        if (avgYearKm < 5000) avgYearKm = 50000; // абсолютный fallback
       }
     }
   } catch(e) {}
@@ -3360,8 +3432,21 @@ function _cushionRedraw() {
   var fuelPerKm=(agc&&agp)?(agc*agp+aec*aep)/100:0;
   var allDist=fd.reduce(function(s,e){return s+(parseFloat(e.distance)||0);},0);
   var firstDate=fd.reduce(function(mn,e){var d=parseCustomDate(e.date);return(!mn||d<mn)?d:mn;},null);
+  var lastDateR=fd.reduce(function(mx,e){var d=parseCustomDate(e.date);return(!mx||d>mx)?d:mx;},null);
   var avgYearKm=50000;
-  if(firstDate&&allDist>0){var mo=(new Date()-firstDate)/(1000*60*60*24*30.4);if(mo>0)avgYearKm=Math.round(allDist/mo*12);}
+  if(firstDate&&lastDateR){
+    var mo=(lastDateR-firstDate)/(1000*60*60*24*30.4);
+    if(mo>1){
+      var withM=fd.filter(function(e){return parseFloat(String(e.mileage||'').replace(/\s/g,''))>0;});
+      if(withM.length>=2){
+        withM.sort(function(a,b){return parseCustomDate(a.date)-parseCustomDate(b.date);});
+        var km1=parseFloat(String(withM[0].mileage).replace(/\s/g,'')),km2=parseFloat(String(withM[withM.length-1].mileage).replace(/\s/g,''));
+        var oDist=km2-km1;
+        avgYearKm=Math.round((oDist>allDist*1.5&&oDist>5000?oDist:allDist>0?allDist:oDist)/mo*12);
+      } else if(allDist>0){ avgYearKm=Math.round(allDist/mo*12); }
+      if(avgYearKm<5000) avgYearKm=50000;
+    }
+  }
   var byY=td.byYear||{},curY=new Date().getFullYear();
   var fullY=Object.keys(byY).map(Number).filter(function(y){return y<curY;}).sort().slice(-2);
   var avgSvc=0,avgTun=0,avgTax=0;
@@ -3641,21 +3726,36 @@ function _updateTcoStats() {
 
   var el=document.getElementById('tcoStatsArea');
   if(el){
+    // Обновляем hero при смене года
+    var heroBlock = document.getElementById('tcoHeroBlock');
+    if (heroBlock) {
+      heroBlock.outerHTML = _buildTcoHero(data, ccy, yearSel);
+    }
+
     var tcoLayout = getTcoLayout();
     var isOn = function(id){ var item=tcoLayout.find(function(x){return x.id===id;}); return !item||item.enabled; };
 
     var filteredHtml = '';
 
-    if (isOn('cards'))
+    if (isOn('cards')) {
+      // Расходы без топлива за период
+      var noFuelTotal = total - (cat.fuel || 0);
+      var noFuelPerYearAvg = yearSel==='all' ? noFuelTotal/countYears : noFuelTotal;
+
       filteredHtml +=
         '<div class="stat-cards-row">'+
           '<div class="stat-card-ios"><div class="sc-label">'+periodLabel+'</div><div class="sc-value">'+fmt(total)+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">'+(yearSel==='all'?countYears+' лет учёта':(topCat?topCat.name.toLowerCase():''))+'</div></div>'+
           '<div class="stat-card-ios"><div class="sc-label">В месяц</div><div class="sc-value">'+fmt(Math.round(perYearAvg/12))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">среднее</div></div>'+
         '</div>'+
         '<div class="stat-cards-row">'+
-          '<div class="stat-card-ios"><div class="sc-label">В неделю</div><div class="sc-value">'+fmt(Math.round(perYearAvg/52))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">среднее</div></div>'+
+          '<div class="stat-card-ios"><div class="sc-label">В неделю</div><div class="sc-value">'+fmt(Math.round(perYearAvg/52))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">среднее · все расходы</div></div>'+
           '<div class="stat-card-ios"><div class="sc-label">Тренд</div><div class="sc-value" style="font-size:18px">'+trendHTML+'</div><div class="sc-sub">год к году</div></div>'+
+        '</div>'+
+        '<div class="stat-cards-row">'+
+          '<div class="stat-card-ios"><div class="sc-label">Без топлива / нед.</div><div class="sc-value">'+fmt(Math.round(noFuelPerYearAvg/52))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">сервис + страховка</div></div>'+
+          '<div class="stat-card-ios"><div class="sc-label">Без топлива / мес.</div><div class="sc-value">'+fmt(Math.round(noFuelPerYearAvg/12))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">сервис + страховка</div></div>'+
         '</div>';
+    }
 
     if (isOn('chart'))
       filteredHtml +=
