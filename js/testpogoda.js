@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 3.0.0 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 3.1.0 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -17,67 +17,57 @@
 
     function startPlugin() {
 
-        $('#auris-fuel-styles,#auris-fuel-styles-v21,#auris-fuel-styles-v22,#auris-fuel-styles-v23,#auris-fuel-styles-v24,#auris-fuel-styles-v241,#auris-fuel-styles-v25').remove();
-        // Liquid Glass как в последних iOS: стекло градиентами и бликами,
-        // без настоящего размытия — приставка не тормозит.
-        var style = '<style id="auris-fuel-styles-v30">' +
-            '.sfm{padding:12px;color:#fff;border-radius:26px;background:' +
-                'radial-gradient(420px 240px at 10% -10%,rgba(245,158,11,.50),rgba(245,158,11,0) 60%),' +
-                'radial-gradient(420px 280px at 105% 12%,rgba(56,189,248,.42),rgba(56,189,248,0) 60%),' +
-                'radial-gradient(380px 260px at 50% 118%,rgba(168,85,247,.32),rgba(168,85,247,0) 60%),' +
-                'linear-gradient(160deg,#161b28,#0b0e16)}' +
+        $('#auris-fuel-styles,#auris-fuel-styles-v21,#auris-fuel-styles-v22,#auris-fuel-styles-v23,#auris-fuel-styles-v24,#auris-fuel-styles-v241,#auris-fuel-styles-v31,#auris-fuel-styles-v30').remove();
+        var style = '<style id="auris-fuel-styles-v31">' +
+            '.sfm{padding:2px;color:#eef1f8}' +
             '.afd-icon{width:1.05em;height:1.05em;vertical-align:-.16em;margin-right:.38em}' +
-            '.afd-chip{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;border-radius:8px;color:#fff;margin-right:8px;vertical-align:-6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 10px rgba(0,0,0,.30)}' +
-            '.afd-chip .afd-icon{width:14px;height:14px;margin:0;vertical-align:0}' +
-            '.afd-hero{background:linear-gradient(150deg,rgba(245,158,11,.42),rgba(249,115,22,.16) 55%,rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 12px 30px rgba(0,0,0,.35);border-radius:22px;padding:11px 16px;margin-bottom:8px;color:#fff}' +
-            '.afd-hero-label{font-size:.7rem;font-weight:700;letter-spacing:.09em;color:rgba(255,255,255,.78);text-transform:uppercase}' +
-            '.afd-hero-value{font-size:1.85rem;font-weight:800;letter-spacing:-.02em;line-height:1.08}' +
-            '.afd-hero-sub{font-size:.8rem;font-weight:600;color:rgba(255,255,255,.75)}' +
+            '.sfm-title{font-size:1rem;opacity:.5;margin-bottom:12px;text-align:center}' +
+            '.afd-hero{background:linear-gradient(120deg,#f59e0b,#f97316);border-radius:14px;padding:10px 16px;margin-bottom:7px;color:#1a1205}' +
+            '.afd-hero-label{font-size:.72rem;font-weight:bold;letter-spacing:.08em;opacity:.75;text-transform:uppercase}' +
+            '.afd-hero-value{font-size:1.75rem;font-weight:800;line-height:1.1}' +
+            '.afd-hero-sub{font-size:.82rem;font-weight:600;opacity:.85}' +
             '.afd-tiles{display:flex;flex-wrap:wrap;justify-content:space-between}' +
-            '.afd-tile{width:calc(50% - 4px);box-sizing:border-box;background:linear-gradient(160deg,rgba(255,255,255,.15),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.20);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 10px 26px rgba(0,0,0,.30);border-radius:20px;padding:9px 13px;margin-bottom:8px}' +
-            '.afd-tile-label{display:flex;align-items:center;font-size:.68rem;font-weight:700;color:rgba(255,255,255,.72);letter-spacing:.07em;text-transform:uppercase;margin-bottom:3px}' +
-            '.afd-tile-value{font-size:1.18rem;font-weight:750;letter-spacing:-.01em;line-height:1.15}' +
-            '.afd-tile-value small{font-size:.72rem;color:rgba(255,255,255,.6);font-weight:600}' +
-            '.afd-tile-sub{font-size:.74rem;color:rgba(255,255,255,.62);margin-top:2px}' +
-            '.afd-bar{height:5px;background:rgba(255,255,255,.16);border-radius:3px;margin-top:6px;overflow:hidden}' +
-            '.afd-bar-fill{height:5px;border-radius:3px}' +
-            '.afd-row{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.19);box-shadow:inset 0 1px 0 rgba(255,255,255,.30),0 10px 26px rgba(0,0,0,.28);border-radius:20px;padding:9px 14px;margin-bottom:8px;font-size:.83rem}' +
+            '.afd-tile{flex:0 0 calc(50% - 4px);width:calc(50% - 4px);box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:8px 12px;margin-bottom:7px}' +
+            '.afd-tile-label{font-size:.7rem;opacity:.55;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}' +
+            '.afd-tile-value{font-size:1.15rem;font-weight:750;line-height:1.15}' +
+            '.afd-tile-value small{font-size:.72rem;opacity:.6;font-weight:600}' +
+            '.afd-tile-sub{font-size:.74rem;opacity:.6;margin-top:2px}' +
+            '.afd-bar{height:4px;background:rgba(255,255,255,.13);border-radius:2px;margin-top:5px;overflow:hidden}' +
+            '.afd-bar-fill{height:4px;border-radius:2px}' +
+            '.afd-row{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;margin-bottom:7px;font-size:.82rem}' +
             '.afd-row b{white-space:nowrap;margin-left:12px}' +
-            '.afd-service{display:flex;flex-wrap:wrap;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.19);box-shadow:inset 0 1px 0 rgba(255,255,255,.30),0 10px 26px rgba(0,0,0,.28);border-radius:20px;padding:5px 14px;margin-bottom:4px;font-size:.8rem}' +
-            '.afd-service-row{display:flex;justify-content:space-between;align-items:center;width:50%;box-sizing:border-box;padding:5px 12px 5px 0;border-bottom:1px solid rgba(255,255,255,.08)}' +
-            '.afd-service-row span:first-child{color:rgba(255,255,255,.88)}' +
-            '.afd-warn{color:#fbbf24;font-weight:700}' +
-            '.afd-bad{color:#ff6b6b;font-weight:700}' +
-            '.afd-close{display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,rgba(255,255,255,.30),rgba(255,255,255,.12));border:1px solid rgba(255,255,255,.42);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 10px 26px rgba(0,0,0,.32);color:#fff;font-weight:700;border-radius:999px;padding:11px 0;font-size:.95rem;text-align:center}' +
-            '.afd-close.focus{background:linear-gradient(160deg,rgba(255,255,255,.48),rgba(255,255,255,.20));animation:afd-glow 2.2s ease-in-out infinite}' +
-            '@keyframes afd-glow{0%,100%{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 0 0 rgba(245,158,11,0),0 10px 26px rgba(0,0,0,.32)}50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 0 6px rgba(245,158,11,.30),0 10px 26px rgba(0,0,0,.32)}}' +
-            '.sfm-retry{border-radius:999px;color:#fff;font-weight:700;padding:10px 0}' +
-            '.sfm-retry.focus{background:rgba(255,255,255,.35);animation:afd-glow 2.2s ease-in-out infinite}' +
+            '.afd-service{display:flex;flex-wrap:wrap;background:rgba(245,158,11,.13);border:1px solid rgba(245,158,11,.35);border-radius:12px;padding:8px 12px;margin-bottom:7px;font-size:.8rem}' +
+            '.afd-service-row{display:flex;justify-content:space-between;align-items:center;width:50%;box-sizing:border-box;padding:3px 22px 3px 0}' +
+            '.afd-service-row span:last-child{white-space:nowrap;margin-left:10px}' +
+            '.afd-service-row span:first-child{opacity:.75}' +
+            '.afd-warn{color:#fbbf24;font-weight:bold}' +
+            '.afd-bad{color:#f87171;font-weight:bold}' +
+            '.afd-close{display:flex;align-items:center;justify-content:center;background:#f59e0b;color:#1a1205;font-weight:bold;border-radius:12px;padding:10px 0;font-size:.95rem;text-align:center}' +
+            '.afd-close.focus{background:#ffffff;color:#1a1205;animation:afd-glow 2.2s ease-in-out infinite}' +
+            '@keyframes afd-glow{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0)}50%{box-shadow:0 0 0 6px rgba(245,158,11,.35)}}' +
+            '.sfm-retry.focus{background:#ffffff;color:#1a1205;animation:afd-glow 2.2s ease-in-out infinite}' +
             '.sfm-loader{text-align:center;padding:30px 0;font-size:2rem;animation:sfm-spin 1s linear infinite;display:inline-block}' +
             '.sfm-loader-wrap{text-align:center;padding:20px 0}' +
-            '.sfm-err{text-align:center;padding:20px;color:rgba(255,255,255,.75)}' +
-            '.sfm-updated{font-size:.72rem;color:rgba(255,255,255,.5);text-align:center;margin-top:4px}' +
+            '.sfm-err{text-align:center;padding:20px;opacity:.7}' +
+            '.sfm-updated{font-size:.72rem;opacity:.4;text-align:center;margin-top:4px}' +
             '@media (max-height:850px){' +
-                '.sfm{padding:10px}' +
-                '.afd-hero{padding:9px 14px;margin-bottom:6px}' +
-                '.afd-hero-value{font-size:1.55rem}' +
-                '.afd-tile{padding:7px 11px;margin-bottom:6px}' +
+                '.afd-hero{padding:8px 14px;margin-bottom:6px}' +
+                '.afd-hero-value{font-size:1.5rem}' +
+                '.afd-tile{padding:7px 10px;margin-bottom:6px}' +
                 '.afd-tile-value{font-size:1.05rem}' +
-                '.afd-tile-label{font-size:.62rem}' +
-                '.afd-chip{width:20px;height:20px;border-radius:7px;margin-right:6px}' +
-                '.afd-row{padding:7px 12px;margin-bottom:6px}' +
-                '.afd-service{padding:3px 12px;font-size:.76rem}' +
-                '.afd-service-row{padding:4px 10px 4px 0}' +
-                '.afd-close{padding:9px 0}' +
+                '.afd-tile-label{font-size:.64rem}' +
+                '.afd-row{padding:7px 10px;margin-bottom:6px}' +
+                '.afd-service{padding:7px 10px;margin-bottom:6px;font-size:.76rem}' +
+                '.afd-close{padding:8px 0}' +
             '}' +
             '@media (max-height:650px){' +
-                '.afd-hero-value{font-size:1.35rem}' +
+                '.afd-hero-value{font-size:1.3rem}' +
                 '.afd-tile-value{font-size:.95rem}' +
                 '.afd-hero-sub,.afd-tile-sub{display:none}' +
             '}' +
             '@keyframes sfm-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}' +
             '</style>';
-        if (!$('#auris-fuel-styles-v30').length) $('head').append(style);
+        if (!$('#auris-fuel-styles-v31').length) $('head').append(style);
 
         function esc(value) {
             return String(value === null || value === undefined ? '' : value)
@@ -239,12 +229,10 @@
             gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'
         };
 
-        function icon(name, chip) {
-            var svg = '<svg class="afd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+        function icon(name, color) {
+            return '<svg class="afd-icon" viewBox="0 0 24 24" fill="none" stroke="' + (color || 'currentColor') + '" ' +
                 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
                 (ICON_PATHS[name] || '') + '</svg>';
-            if (!chip) return svg;
-            return '<span class="afd-chip" style="background:linear-gradient(150deg,' + chip + ')">' + svg + '</span>';
         }
 
         // Срок ТО: число = осталось км, строка «Просрочено» = уже пора
@@ -283,7 +271,7 @@
             // Плитки: месяц, запас хода, расход газа и бензина
             var tiles = '';
             if (month && month.cost > 0) {
-                tiles += '<div class="afd-tile"><div class="afd-tile-label">' + icon('calendar', '#f43f5e,#e11d48') + 'Текущий месяц</div>' +
+                tiles += '<div class="afd-tile"><div class="afd-tile-label">' + icon('calendar', '#fb7185') + 'Текущий месяц</div>' +
                     '<div class="afd-tile-value">' + fmtMoney(month.cost) + ' <small>zł</small></div>' +
                     '<div class="afd-tile-sub">' + fmtLiters(month.liters) + ' л · ' + month.count + ' ' +
                     plural(month.count, 'заправка', 'заправки', 'заправок') + '</div></div>';
@@ -291,7 +279,7 @@
             var avgGas = fuelAnalysis ? parseFloat(String(fuelAnalysis.avgConsGas || '').replace(',', '.')) : NaN;
             if (avgGas > 0) {
                 var range = Math.round(34 / avgGas * 100);
-                tiles += '<div class="afd-tile"><div class="afd-tile-label">' + icon('route', '#22c55e,#15803d') + 'Запас хода</div>' +
+                tiles += '<div class="afd-tile"><div class="afd-tile-label">' + icon('route', '#4ade80') + 'Запас хода</div>' +
                     '<div class="afd-tile-value">≈ ' + fmtKm(range) + ' <small>км</small></div>' +
                     '<div class="afd-tile-sub">полный бак газа 34 л</div></div>';
             }
@@ -304,34 +292,34 @@
                     '<div class="afd-bar"><div class="afd-bar-fill" style="width:' + width + '%;background:' + color + '"></div></div></div>';
             }
             if (fuelAnalysis) {
-                tiles += consTile(icon('flame', '#f59e0b,#ea580c') + 'Газ · ср. расход', fuelAnalysis.avgConsGas, '#f59e0b');
-                tiles += consTile(icon('droplet', '#38bdf8,#2563eb') + 'Бензин · ср. расход', fuelAnalysis.avgConsPetrol, '#38bdf8');
+                tiles += consTile(icon('flame', '#f59e0b') + 'Газ · ср. расход', fuelAnalysis.avgConsGas, '#f59e0b');
+                tiles += consTile(icon('droplet', '#38bdf8') + 'Бензин · ср. расход', fuelAnalysis.avgConsPetrol, '#38bdf8');
             }
             if (tiles) html += '<div class="afd-tiles">' + tiles + '</div>';
 
             // Последняя заправка одной строкой
             if (fuelAnalysis && fuelAnalysis.lastFill) {
                 var lf = fuelAnalysis.lastFill;
-                html += '<div class="afd-row"><span>' + icon('receipt', '#f59e0b,#ea580c') + 'Последняя: ' + esc(lf.date || '—') +
+                html += '<div class="afd-row"><span>' + icon('receipt', '#f59e0b') + 'Последняя: ' + esc(lf.date || '—') +
                     ' · ' + esc(lf.fuelType || '—') + ' · ' + fmtLiters(lf.fuelAmount) + ' л</span>' +
                     '<b>' + fmtMoney(lf.totalCost) + ' zł</b></div>';
             }
 
             // Сроки ТО и пробег — сервер их уже отдаёт
             if (homeData) {
-                var service = serviceRow(icon('wrench', '#a78bfa,#7c3aed') + 'Масло', homeData.nextOilChange) +
-                    serviceRow(icon('flame', '#f59e0b,#ea580c') + 'Газовое ТО', homeData.gasServiceDue) +
-                    serviceRow(icon('cog', '#94a3b8,#475569') + 'Масло КПП', homeData.nextGearboxOilChange) +
-                    serviceRow(icon('activity', '#fb7185,#e11d48') + 'Диагностика', homeData.nextDiagnostic);
+                var service = serviceRow(icon('wrench', '#a78bfa') + 'Масло', homeData.nextOilChange) +
+                    serviceRow(icon('flame', '#f59e0b') + 'Газовое ТО', homeData.gasServiceDue) +
+                    serviceRow(icon('cog', '#94a3b8') + 'Масло КПП', homeData.nextGearboxOilChange) +
+                    serviceRow(icon('activity', '#fb7185') + 'Диагностика', homeData.nextDiagnostic);
                 var insurance = parseFloat(homeData.insuranceEnds);
                 if (!isNaN(insurance)) {
                     var insCls = insurance <= 30 ? 'afd-warn' : '';
-                    service += '<div class="afd-service-row"><span>' + icon('shield', '#34d399,#059669') + 'Страховка</span>' +
+                    service += '<div class="afd-service-row"><span>' + icon('shield', '#34d399') + 'Страховка</span>' +
                         '<span class="' + insCls + '">ещё ' + fmtKm(insurance) + ' ' +
                         plural(Math.round(insurance), 'день', 'дня', 'дней') + '</span></div>';
                 }
                 if (homeData.endKm) {
-                    service += '<div class="afd-service-row"><span>' + icon('gauge', '#38bdf8,#2563eb') + 'Пробег</span>' +
+                    service += '<div class="afd-service-row"><span>' + icon('gauge', '#38bdf8') + 'Пробег</span>' +
                         '<span><b>' + fmtKm(homeData.endKm) + ' км</b></span></div>';
                 }
                 if (service) html += '<div class="afd-service">' + service + '</div>';
