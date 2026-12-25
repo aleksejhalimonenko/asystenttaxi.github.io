@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 3.1.0 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 3.2.0 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -12,13 +12,14 @@
     window.auris_fuel_plugin = true;
 
     var GAS_URL = 'https://script.google.com/macros/s/AKfycbwbmbhFKSKTcZx1zQZcYYs8xeNKxCZKRqFNpRSrcS4VvEaSyKNfIQtymnFw0YkL-V6L/exec';
-    var CACHE_KEY = 'auris_fuel_cache_v2';
+    var EARN_URL = 'https://script.google.com/macros/s/AKfycbyYrnpla4XsnLUM4gLYSOw3QCDIZ_2kFabB9eBVpFzrkh143yHzpVYxnjj84BiiIZLt/exec';
+    var CACHE_KEY = 'auris_fuel_cache_v3';
     var CACHE_TTL = 15 * 60 * 1000;
 
     function startPlugin() {
 
-        $('#auris-fuel-styles,#auris-fuel-styles-v21,#auris-fuel-styles-v22,#auris-fuel-styles-v23,#auris-fuel-styles-v24,#auris-fuel-styles-v241,#auris-fuel-styles-v31,#auris-fuel-styles-v30').remove();
-        var style = '<style id="auris-fuel-styles-v31">' +
+        $('#auris-fuel-styles,#auris-fuel-styles-v21,#auris-fuel-styles-v22,#auris-fuel-styles-v23,#auris-fuel-styles-v24,#auris-fuel-styles-v241,#auris-fuel-styles-v32,#auris-fuel-styles-v30,#auris-fuel-styles-v32').remove();
+        var style = '<style id="auris-fuel-styles-v32">' +
             '.sfm{padding:2px;color:#eef1f8}' +
             '.afd-icon{width:1.05em;height:1.05em;vertical-align:-.16em;margin-right:.38em}' +
             '.sfm-title{font-size:1rem;opacity:.5;margin-bottom:12px;text-align:center}' +
@@ -26,6 +27,13 @@
             '.afd-hero-label{font-size:.72rem;font-weight:bold;letter-spacing:.08em;opacity:.75;text-transform:uppercase}' +
             '.afd-hero-value{font-size:1.75rem;font-weight:800;line-height:1.1}' +
             '.afd-hero-sub{font-size:.82rem;font-weight:600;opacity:.85}' +
+            '.afd-earn{display:flex;margin-bottom:7px}' +
+            '.afd-ecard{flex:1;background:rgba(34,197,94,.13);border:1px solid rgba(34,197,94,.40);border-radius:12px;padding:8px 12px;margin-right:7px}' +
+            '.afd-ecard:last-child{margin-right:0}' +
+            '.afd-elabel{font-size:.66rem;font-weight:bold;letter-spacing:.06em;color:#4ade80;text-transform:uppercase}' +
+            '.afd-evalue{font-size:1.18rem;font-weight:800;color:#4ade80;line-height:1.15}' +
+            '.afd-evalue small{font-size:.7rem;opacity:.7}' +
+            '.afd-esub{font-size:.72rem;opacity:.6}' +
             '.afd-tiles{display:flex;flex-wrap:wrap;justify-content:space-between}' +
             '.afd-tile{flex:0 0 calc(50% - 4px);width:calc(50% - 4px);box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:8px 12px;margin-bottom:7px}' +
             '.afd-tile-label{font-size:.7rem;opacity:.55;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}' +
@@ -67,7 +75,7 @@
             '}' +
             '@keyframes sfm-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}' +
             '</style>';
-        if (!$('#auris-fuel-styles-v31').length) $('head').append(style);
+        if (!$('#auris-fuel-styles-v32').length) $('head').append(style);
 
         function esc(value) {
             return String(value === null || value === undefined ? '' : value)
@@ -87,14 +95,18 @@
             return n.toFixed(2).replace('.', ',');
         }
 
-        function fetchPage(page, callback) {
+        function fetchUrl(url, callback) {
             var net = new Lampa.Reguest();
             net.timeout(12000);
-            net.silent(GAS_URL + '?page=' + page, function (data) {
+            net.silent(url, function (data) {
                 callback(null, data);
             }, function () {
                 callback('error', null);
             });
+        }
+
+        function fetchPage(page, callback) {
+            fetchUrl(GAS_URL + '?page=' + page, callback);
         }
 
         // Даты: дд.мм.гггг и гггг-мм-дд
@@ -226,7 +238,8 @@
             cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/>',
             activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
             shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.8 17 5 19 5a1 1 0 0 1 1 1z"/>',
-            gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'
+            gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+            banknote: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>'
         };
 
         function icon(name, color) {
@@ -250,7 +263,7 @@
                 '<span class="' + cls + '">' + right + '</span></div>';
         }
 
-        function buildContent(homeData, fuelAnalysis) {
+        function buildContent(homeData, fuelAnalysis, earnings) {
             var html = '';
             var week = fuelAnalysis ? fuelAnalysis.week : null;
             var month = fuelAnalysis ? fuelAnalysis.month : null;
@@ -266,6 +279,20 @@
                 if (homeData.weeklyFuelPeriod) sub.push(esc(homeData.weeklyFuelPeriod));
                 if (sub.length) html += '<div class="afd-hero-sub">' + sub.join(' · ') + '</div>';
                 html += '</div>';
+            }
+
+            // Заработок «на жизнь»: неделя, месяц, год (проект EarningsBot Lampa)
+            if (earnings && earnings.week && earnings.month && earnings.year) {
+                function ecard(label, value, sub) {
+                    return '<div class="afd-ecard"><div class="afd-elabel">' + label + '</div>' +
+                        '<div class="afd-evalue">' + fmtKm(value) + ' <small>zł</small></div>' +
+                        '<div class="afd-esub">' + sub + '</div></div>';
+                }
+                html += '<div class="afd-earn">' +
+                    ecard(icon('banknote', '#4ade80') + 'Заработок · неделя', earnings.week.life, 'на жизнь · ' + esc(earnings.week.period || '')) +
+                    ecard('Заработок · месяц', earnings.month.life, 'на жизнь') +
+                    ecard('Заработок · год', earnings.year.life, 'на жизнь') +
+                    '</div>';
             }
 
             // Плитки: месяц, запас хода, расход газа и бензина
@@ -336,12 +363,13 @@
             return null;
         }
 
-        function writeCache(homeData, analysis) {
+        function writeCache(homeData, analysis, earnings) {
             try {
                 Lampa.Storage.set(CACHE_KEY, {
                     ts: Date.now(),
                     home: homeData,
-                    analysis: analysis
+                    analysis: analysis,
+                    earnings: earnings
                 });
             } catch (e) {}
         }
@@ -396,10 +424,10 @@
             html.find('.sfm-close').on('click hover:enter', close);
             html.find('.sfm-retry').on('click hover:enter', function () { load(true); });
 
-            function render(homeData, analysis, updatedTs, errorText) {
+            function render(homeData, analysis, earnings, updatedTs, errorText) {
                 if (closed) return;
                 var body = html.find('.sfm-body');
-                var content = buildContent(homeData, analysis);
+                var content = buildContent(homeData, analysis, earnings);
                 if (content) {
                     body.html(content);
                     if (updatedTs) {
@@ -425,14 +453,14 @@
                 var cache = force ? null : readCache();
                 if (cache) {
                     // Сразу показываем кэш, свежие данные подтянутся следом
-                    render(cache.home, cache.analysis, cache.ts, null);
+                    render(cache.home, cache.analysis, cache.earnings, cache.ts, null);
                 } else if (!force) {
                     html.find('.sfm-body').html(
                         '<div class="sfm-title">Загружаем данные...</div>' +
                         '<div class="sfm-loader-wrap"><span class="sfm-loader">⌛</span></div>');
                 }
 
-                var homeData = null, fuelData = null, homeErr = false, fuelErr = false, pending = 2;
+                var homeData = null, fuelData = null, earnData = null, homeErr = false, fuelErr = false, pending = 3;
 
                 function tryRender() {
                     pending--;
@@ -442,8 +470,9 @@
                     var errorText = null;
                     if (homeErr && fuelErr) errorText = 'Не удалось загрузить данные. Проверь интернет.';
                     else if (homeErr || fuelErr) errorText = 'Часть данных не загрузилась.';
-                    if (!homeErr && !fuelErr) writeCache(home, analysis);
-                    render(home, analysis, Date.now(), errorText);
+                    var earnings = earnData || (cache ? cache.earnings : null);
+                    if (!homeErr && !fuelErr) writeCache(home, analysis, earnings);
+                    render(home, analysis, earnings, Date.now(), errorText);
                 }
 
                 fetchPage('home', function (err, data) {
@@ -452,6 +481,10 @@
                 });
                 fetchPage('fuel', function (err, data) {
                     if (!err && Array.isArray(data)) fuelData = data; else fuelErr = true;
+                    tryRender();
+                });
+                fetchUrl(EARN_URL, function (err, data) {
+                    if (!err && data && !data.error) earnData = data;
                     tryRender();
                 });
             }
