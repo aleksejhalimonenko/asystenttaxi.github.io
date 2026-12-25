@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 2.3.0 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 2.4.0 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -17,8 +17,8 @@
 
     function startPlugin() {
 
-        $('#auris-fuel-styles,#auris-fuel-styles-v21,#auris-fuel-styles-v22').remove();
-        var style = '<style id="auris-fuel-styles-v23">' +
+        $('#auris-fuel-styles,#auris-fuel-styles-v21,#auris-fuel-styles-v22,#auris-fuel-styles-v23').remove();
+        var style = '<style id="auris-fuel-styles-v24">' +
             '.sfm{padding:2px;color:#eef1f8}' +
             '.sfm-title{font-size:1rem;opacity:.5;margin-bottom:12px;text-align:center}' +
             '.afd-hero{background:linear-gradient(120deg,#f59e0b,#f97316);border-radius:14px;padding:10px 16px;margin-bottom:7px;color:#1a1205}' +
@@ -41,6 +41,8 @@
             '.afd-warn{color:#fbbf24;font-weight:bold}' +
             '.afd-bad{color:#f87171;font-weight:bold}' +
             '.afd-close{display:flex;align-items:center;justify-content:center;background:#f59e0b;color:#1a1205;font-weight:bold;border-radius:12px;padding:10px 0;font-size:.95rem;text-align:center}' +
+            '.afd-close.focus{background:#ffffff;color:#1a1205;box-shadow:0 0 0 3px #f59e0b}' +
+            '.sfm-retry.focus{background:#ffffff;color:#1a1205}' +
             '.sfm-loader{text-align:center;padding:30px 0;font-size:2rem;animation:sfm-spin 1s linear infinite;display:inline-block}' +
             '.sfm-loader-wrap{text-align:center;padding:20px 0}' +
             '.sfm-err{text-align:center;padding:20px;opacity:.7}' +
@@ -62,7 +64,7 @@
             '}' +
             '@keyframes sfm-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}' +
             '</style>';
-        if (!$('#auris-fuel-styles-v23').length) $('head').append(style);
+        if (!$('#auris-fuel-styles-v24').length) $('head').append(style);
 
         function esc(value) {
             return String(value === null || value === undefined ? '' : value)
@@ -348,11 +350,19 @@
                 title: 'Топливо · Auris',
                 html: html,
                 size: 'medium',
+                select: html.find('.sfm-close'),
                 onBack: close
             });
 
             Lampa.Controller.add('auris_fuel_modal', {
-                toggle: function () { Lampa.Controller.collectionSet(html); },
+                toggle: function () {
+                    Lampa.Controller.collectionSet(html);
+                    Lampa.Controller.collectionFocus(html.find('.sfm-close'), html);
+                },
+                up: function () { if (Lampa.Navigator) Lampa.Navigator.move('up'); },
+                down: function () { if (Lampa.Navigator) Lampa.Navigator.move('down'); },
+                left: function () { if (Lampa.Navigator) Lampa.Navigator.move('left'); },
+                right: function () { if (Lampa.Navigator) Lampa.Navigator.move('right'); },
                 back: close
             });
             Lampa.Controller.toggle('auris_fuel_modal');
@@ -382,6 +392,7 @@
                 }
                 html.find('.sfm-retry').toggle(!!errorText);
                 Lampa.Controller.collectionSet(html);
+                Lampa.Controller.collectionFocus(html.find('.sfm-close'), html);
             }
 
             function load(force) {
