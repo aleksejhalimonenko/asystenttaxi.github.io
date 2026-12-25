@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 2.2.0 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 2.3.0 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -17,8 +17,8 @@
 
     function startPlugin() {
 
-        $('#auris-fuel-styles,#auris-fuel-styles-v21').remove();
-        var style = '<style id="auris-fuel-styles-v22">' +
+        $('#auris-fuel-styles,#auris-fuel-styles-v21,#auris-fuel-styles-v22').remove();
+        var style = '<style id="auris-fuel-styles-v23">' +
             '.sfm{padding:2px;color:#eef1f8}' +
             '.sfm-title{font-size:1rem;opacity:.5;margin-bottom:12px;text-align:center}' +
             '.afd-hero{background:linear-gradient(120deg,#f59e0b,#f97316);border-radius:14px;padding:10px 16px;margin-bottom:7px;color:#1a1205}' +
@@ -40,14 +40,29 @@
             '.afd-service-row span:first-child{opacity:.75}' +
             '.afd-warn{color:#fbbf24;font-weight:bold}' +
             '.afd-bad{color:#f87171;font-weight:bold}' +
-            '.afd-close{background:#f59e0b;color:#1a1205;font-weight:bold;border-radius:12px}' +
+            '.afd-close{display:flex;align-items:center;justify-content:center;background:#f59e0b;color:#1a1205;font-weight:bold;border-radius:12px;padding:10px 0;font-size:.95rem;text-align:center}' +
             '.sfm-loader{text-align:center;padding:30px 0;font-size:2rem;animation:sfm-spin 1s linear infinite;display:inline-block}' +
             '.sfm-loader-wrap{text-align:center;padding:20px 0}' +
             '.sfm-err{text-align:center;padding:20px;opacity:.7}' +
             '.sfm-updated{font-size:.72rem;opacity:.4;text-align:center;margin-top:4px}' +
+            '@media (max-height:850px){' +
+                '.afd-hero{padding:8px 14px;margin-bottom:6px}' +
+                '.afd-hero-value{font-size:1.5rem}' +
+                '.afd-tile{padding:7px 10px;margin-bottom:6px}' +
+                '.afd-tile-value{font-size:1.05rem}' +
+                '.afd-tile-label{font-size:.64rem}' +
+                '.afd-row{padding:7px 10px;margin-bottom:6px}' +
+                '.afd-service{padding:7px 10px;margin-bottom:6px;font-size:.76rem}' +
+                '.afd-close{padding:8px 0}' +
+            '}' +
+            '@media (max-height:650px){' +
+                '.afd-hero-value{font-size:1.3rem}' +
+                '.afd-tile-value{font-size:.95rem}' +
+                '.afd-hero-sub,.afd-tile-sub{display:none}' +
+            '}' +
             '@keyframes sfm-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}' +
             '</style>';
-        if (!$('#auris-fuel-styles-v22').length) $('head').append(style);
+        if (!$('#auris-fuel-styles-v23').length) $('head').append(style);
 
         function esc(value) {
             return String(value === null || value === undefined ? '' : value)
@@ -355,7 +370,9 @@
                         var t = new Date(updatedTs);
                         var hh = ('0' + t.getHours()).slice(-2);
                         var mm = ('0' + t.getMinutes()).slice(-2);
-                        body.append('<div class="sfm-updated">Обновлено в ' + hh + ':' + mm + '</div>');
+                        var label = body.find('.afd-hero-label');
+                        if (label.length) label.append(' · обновлено ' + hh + ':' + mm);
+                        else body.append('<div class="sfm-updated">Обновлено в ' + hh + ':' + mm + '</div>');
                     }
                     if (errorText) {
                         body.append('<div class="sfm-updated">' + esc(errorText) + '</div>');
