@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 3.2.4 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 3.2.5 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -301,10 +301,15 @@
                         '<div class="afd-evalue">' + fmtKm(value) + ' <small>zł</small></div>' +
                         '<div class="afd-esub">' + sub + '</div></div>';
                 }
+                var monthNames = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+                var mk = String(earnings.month.key || '');
+                var mNum = parseInt(mk.slice(5, 7), 10);
+                var monthName = (mNum >= 1 && mNum <= 12) ? monthNames[mNum - 1] : 'месяц';
+                var yearName = mk.slice(0, 4) || String(new Date().getFullYear());
                 html += '<div class="afd-earn">' +
-                    ecard(icon('banknote', '#4ade80') + 'Заработок · неделя', earnings.week.life, 'полный профит · ' + esc(earnings.week.period || '')) +
-                    ecard('Заработок · месяц', earnings.month.life, 'полный профит') +
-                    ecard('Заработок · год', earnings.year.life, 'полный профит') +
+                    ecard(icon('banknote', '#4ade80') + 'Заработок · неделя', earnings.week.life, 'полный профит · прошлая неделя') +
+                    ecard('Заработок · ' + monthName, earnings.month.life, 'полный профит') +
+                    ecard('Заработок · ' + yearName + ' год', earnings.year.life, 'полный профит') +
                     '</div>';
             }
 
