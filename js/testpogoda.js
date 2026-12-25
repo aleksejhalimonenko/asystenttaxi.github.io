@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 2.1.0 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 2.2.0 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -17,26 +17,26 @@
 
     function startPlugin() {
 
-        $('#auris-fuel-styles').remove();
-        var style = '<style id="auris-fuel-styles-v21">' +
-            '.sfm{padding:6px 2px;min-width:300px;color:#eef1f8}' +
+        $('#auris-fuel-styles,#auris-fuel-styles-v21').remove();
+        var style = '<style id="auris-fuel-styles-v22">' +
+            '.sfm{padding:2px;color:#eef1f8}' +
             '.sfm-title{font-size:1rem;opacity:.5;margin-bottom:12px;text-align:center}' +
-            '.afd-hero{background:linear-gradient(120deg,#f59e0b,#f97316);border-radius:16px;padding:16px 18px;margin-bottom:10px;color:#1a1205}' +
+            '.afd-hero{background:linear-gradient(120deg,#f59e0b,#f97316);border-radius:14px;padding:10px 16px;margin-bottom:7px;color:#1a1205}' +
             '.afd-hero-label{font-size:.72rem;font-weight:bold;letter-spacing:.08em;opacity:.75;text-transform:uppercase}' +
-            '.afd-hero-value{font-size:2.3rem;font-weight:800;line-height:1.15}' +
+            '.afd-hero-value{font-size:1.75rem;font-weight:800;line-height:1.1}' +
             '.afd-hero-sub{font-size:.82rem;font-weight:600;opacity:.85}' +
             '.afd-tiles{display:flex;flex-wrap:wrap;justify-content:space-between}' +
-            '.afd-tile{width:calc(50% - 5px);box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:12px 14px;margin-bottom:10px}' +
+            '.afd-tile{width:calc(50% - 4px);box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:8px 12px;margin-bottom:7px}' +
             '.afd-tile-label{font-size:.7rem;opacity:.55;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}' +
-            '.afd-tile-value{font-size:1.35rem;font-weight:750;line-height:1.2}' +
+            '.afd-tile-value{font-size:1.15rem;font-weight:750;line-height:1.15}' +
             '.afd-tile-value small{font-size:.72rem;opacity:.6;font-weight:600}' +
             '.afd-tile-sub{font-size:.74rem;opacity:.6;margin-top:2px}' +
-            '.afd-bar{height:5px;background:rgba(255,255,255,.13);border-radius:3px;margin-top:8px;overflow:hidden}' +
-            '.afd-bar-fill{height:5px;border-radius:3px}' +
-            '.afd-row{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:11px 14px;margin-bottom:10px;font-size:.85rem}' +
+            '.afd-bar{height:4px;background:rgba(255,255,255,.13);border-radius:2px;margin-top:5px;overflow:hidden}' +
+            '.afd-bar-fill{height:4px;border-radius:2px}' +
+            '.afd-row{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 12px;margin-bottom:7px;font-size:.82rem}' +
             '.afd-row b{white-space:nowrap;margin-left:12px}' +
-            '.afd-service{background:rgba(245,158,11,.13);border:1px solid rgba(245,158,11,.35);border-radius:14px;padding:11px 14px;margin-bottom:10px;font-size:.85rem}' +
-            '.afd-service-row{display:flex;justify-content:space-between;padding:2px 0}' +
+            '.afd-service{display:flex;flex-wrap:wrap;background:rgba(245,158,11,.13);border:1px solid rgba(245,158,11,.35);border-radius:12px;padding:8px 12px;margin-bottom:7px;font-size:.8rem}' +
+            '.afd-service-row{display:flex;justify-content:space-between;width:50%;box-sizing:border-box;padding:2px 10px 2px 0}' +
             '.afd-service-row span:first-child{opacity:.75}' +
             '.afd-warn{color:#fbbf24;font-weight:bold}' +
             '.afd-bad{color:#f87171;font-weight:bold}' +
@@ -47,7 +47,7 @@
             '.sfm-updated{font-size:.72rem;opacity:.4;text-align:center;margin-top:4px}' +
             '@keyframes sfm-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}' +
             '</style>';
-        if (!$('#auris-fuel-styles-v21').length) $('head').append(style);
+        if (!$('#auris-fuel-styles-v22').length) $('head').append(style);
 
         function esc(value) {
             return String(value === null || value === undefined ? '' : value)
@@ -264,7 +264,7 @@
 
             // Сроки ТО и пробег — сервер их уже отдаёт
             if (homeData) {
-                var service = serviceRow('🔧 Масло двигателя', homeData.nextOilChange) +
+                var service = serviceRow('🔧 Масло', homeData.nextOilChange) +
                     serviceRow('🔥 Газовое ТО', homeData.gasServiceDue) +
                     serviceRow('⚙️ Масло КПП', homeData.nextGearboxOilChange) +
                     serviceRow('🩺 Диагностика', homeData.nextDiagnostic);
@@ -314,7 +314,7 @@
             var closed = false;
             var html = $('<div class="sfm">' +
                 '<div class="sfm-body"></div>' +
-                '<div class="navigation-tabs__item selector sfm-retry" style="margin-top:16px;width:100%;justify-content:center;display:none">' +
+                '<div class="navigation-tabs__item selector sfm-retry" style="margin-top:6px;width:100%;justify-content:center;display:none">' +
                     '<span>Повторить</span>' +
                 '</div>' +
                 '<div class="navigation-tabs__item selector sfm-close afd-close" style="margin-top:8px;width:100%;justify-content:center">' +
