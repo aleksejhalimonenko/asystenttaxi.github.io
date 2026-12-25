@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 2.4.1 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 2.5.0 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -17,9 +17,10 @@
 
     function startPlugin() {
 
-        $('#auris-fuel-styles,#auris-fuel-styles-v21,#auris-fuel-styles-v22,#auris-fuel-styles-v23,#auris-fuel-styles-v24').remove();
-        var style = '<style id="auris-fuel-styles-v241">' +
+        $('#auris-fuel-styles,#auris-fuel-styles-v21,#auris-fuel-styles-v22,#auris-fuel-styles-v23,#auris-fuel-styles-v24,#auris-fuel-styles-v241').remove();
+        var style = '<style id="auris-fuel-styles-v25">' +
             '.sfm{padding:2px;color:#eef1f8}' +
+            '.afd-icon{width:1.05em;height:1.05em;vertical-align:-.16em;margin-right:.38em}' +
             '.sfm-title{font-size:1rem;opacity:.5;margin-bottom:12px;text-align:center}' +
             '.afd-hero{background:linear-gradient(120deg,#f59e0b,#f97316);border-radius:14px;padding:10px 16px;margin-bottom:7px;color:#1a1205}' +
             '.afd-hero-label{font-size:.72rem;font-weight:bold;letter-spacing:.08em;opacity:.75;text-transform:uppercase}' +
@@ -65,7 +66,7 @@
             '}' +
             '@keyframes sfm-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}' +
             '</style>';
-        if (!$('#auris-fuel-styles-v241').length) $('head').append(style);
+        if (!$('#auris-fuel-styles-v25').length) $('head').append(style);
 
         function esc(value) {
             return String(value === null || value === undefined ? '' : value)
@@ -210,6 +211,29 @@
             return many;
         }
 
+
+        // Векторные иконки Lucide (ISC-лицензия, бесплатные), вшиты в файл:
+        // ничего не грузится снаружи, на телевизоре выглядят одинаково везде.
+        var ICON_PATHS = {
+            fuel: '<path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.83a2 2 0 0 0-.59-1.42L18 5"/>',
+            calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+            route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+            flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+            droplet: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+            receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/>',
+            wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+            cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/>',
+            activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+            shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.8 17 5 19 5a1 1 0 0 1 1 1z"/>',
+            gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'
+        };
+
+        function icon(name) {
+            return '<svg class="afd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+                'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+                (ICON_PATHS[name] || '') + '</svg>';
+        }
+
         // Срок ТО: число = осталось км, строка «Просрочено» = уже пора
         function serviceRow(label, value) {
             if (value === null || value === undefined || value === '') return '';
@@ -233,7 +257,7 @@
             // Главная цифра — топливо за неделю
             if (homeData && homeData.hasFuelData) {
                 html += '<div class="afd-hero">' +
-                    '<div class="afd-hero-label">⛽ Топливо за неделю</div>' +
+                    '<div class="afd-hero-label">' + icon('fuel') + 'Топливо за неделю</div>' +
                     '<div class="afd-hero-value">' + fmtMoney(homeData.weeklyFuelCost) + ' zł</div>';
                 var sub = [];
                 if (week && week.liters > 0) sub.push(fmtLiters(week.liters) + ' л');
@@ -246,7 +270,7 @@
             // Плитки: месяц, запас хода, расход газа и бензина
             var tiles = '';
             if (month && month.cost > 0) {
-                tiles += '<div class="afd-tile"><div class="afd-tile-label">📅 Текущий месяц</div>' +
+                tiles += '<div class="afd-tile"><div class="afd-tile-label">' + icon('calendar') + 'Текущий месяц</div>' +
                     '<div class="afd-tile-value">' + fmtMoney(month.cost) + ' <small>zł</small></div>' +
                     '<div class="afd-tile-sub">' + fmtLiters(month.liters) + ' л · ' + month.count + ' ' +
                     plural(month.count, 'заправка', 'заправки', 'заправок') + '</div></div>';
@@ -254,7 +278,7 @@
             var avgGas = fuelAnalysis ? parseFloat(String(fuelAnalysis.avgConsGas || '').replace(',', '.')) : NaN;
             if (avgGas > 0) {
                 var range = Math.round(34 / avgGas * 100);
-                tiles += '<div class="afd-tile"><div class="afd-tile-label">🛣 Запас хода</div>' +
+                tiles += '<div class="afd-tile"><div class="afd-tile-label">' + icon('route') + 'Запас хода</div>' +
                     '<div class="afd-tile-value">≈ ' + fmtKm(range) + ' <small>км</small></div>' +
                     '<div class="afd-tile-sub">полный бак газа 34 л</div></div>';
             }
@@ -267,34 +291,34 @@
                     '<div class="afd-bar"><div class="afd-bar-fill" style="width:' + width + '%;background:' + color + '"></div></div></div>';
             }
             if (fuelAnalysis) {
-                tiles += consTile('🔥 Газ · ср. расход', fuelAnalysis.avgConsGas, '#f59e0b');
-                tiles += consTile('⛽ Бензин · ср. расход', fuelAnalysis.avgConsPetrol, '#38bdf8');
+                tiles += consTile(icon('flame') + 'Газ · ср. расход', fuelAnalysis.avgConsGas, '#f59e0b');
+                tiles += consTile(icon('droplet') + 'Бензин · ср. расход', fuelAnalysis.avgConsPetrol, '#38bdf8');
             }
             if (tiles) html += '<div class="afd-tiles">' + tiles + '</div>';
 
             // Последняя заправка одной строкой
             if (fuelAnalysis && fuelAnalysis.lastFill) {
                 var lf = fuelAnalysis.lastFill;
-                html += '<div class="afd-row"><span>🕐 Последняя: ' + esc(lf.date || '—') +
+                html += '<div class="afd-row"><span>' + icon('receipt') + 'Последняя: ' + esc(lf.date || '—') +
                     ' · ' + esc(lf.fuelType || '—') + ' · ' + fmtLiters(lf.fuelAmount) + ' л</span>' +
                     '<b>' + fmtMoney(lf.totalCost) + ' zł</b></div>';
             }
 
             // Сроки ТО и пробег — сервер их уже отдаёт
             if (homeData) {
-                var service = serviceRow('🔧 Масло', homeData.nextOilChange) +
-                    serviceRow('🔥 Газовое ТО', homeData.gasServiceDue) +
-                    serviceRow('⚙️ Масло КПП', homeData.nextGearboxOilChange) +
-                    serviceRow('🩺 Диагностика', homeData.nextDiagnostic);
+                var service = serviceRow(icon('wrench') + 'Масло', homeData.nextOilChange) +
+                    serviceRow(icon('flame') + 'Газовое ТО', homeData.gasServiceDue) +
+                    serviceRow(icon('cog') + 'Масло КПП', homeData.nextGearboxOilChange) +
+                    serviceRow(icon('activity') + 'Диагностика', homeData.nextDiagnostic);
                 var insurance = parseFloat(homeData.insuranceEnds);
                 if (!isNaN(insurance)) {
                     var insCls = insurance <= 30 ? 'afd-warn' : '';
-                    service += '<div class="afd-service-row"><span>🛡 Страховка</span>' +
+                    service += '<div class="afd-service-row"><span>' + icon('shield') + 'Страховка</span>' +
                         '<span class="' + insCls + '">ещё ' + fmtKm(insurance) + ' ' +
                         plural(Math.round(insurance), 'день', 'дня', 'дней') + '</span></div>';
                 }
                 if (homeData.endKm) {
-                    service += '<div class="afd-service-row"><span>🚗 Пробег</span>' +
+                    service += '<div class="afd-service-row"><span>' + icon('gauge') + 'Пробег</span>' +
                         '<span><b>' + fmtKm(homeData.endKm) + ' км</b></span></div>';
                 }
                 if (service) html += '<div class="afd-service">' + service + '</div>';
