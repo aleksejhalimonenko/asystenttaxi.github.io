@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 3.2.1 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 3.2.2 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -69,9 +69,11 @@
                 '.afd-close{padding:8px 0}' +
             '}' +
             '@media (max-height:650px){' +
-                '.afd-hero-value{font-size:1.3rem}' +
+                '.afd-hero{padding:6px 14px}' +
+                '.afd-hero-value{font-size:1.3rem;line-height:1.05}' +
                 '.afd-tile-value{font-size:.95rem}' +
-                '.afd-hero-sub,.afd-tile-sub{display:none}' +
+                '.afd-hero-sub{font-size:.72rem}' +
+                '.afd-tile-sub{display:none}' +
             '}' +
             '@keyframes sfm-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}' +
             '</style>';
