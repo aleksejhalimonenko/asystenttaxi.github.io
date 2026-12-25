@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 3.2.2 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 3.2.3 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -58,6 +58,8 @@
             '.sfm-loader-wrap{text-align:center;padding:20px 0}' +
             '.sfm-err{text-align:center;padding:20px;opacity:.7}' +
             '.sfm-updated{font-size:.72rem;opacity:.4;text-align:center;margin-top:4px}' +
+            '.afd-close-x{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.25);color:#fff;cursor:pointer}' +
+            '.afd-close-x.focus{background:rgba(249,115,22,.35);border-color:#f97316;box-shadow:0 0 0 3px rgba(249,115,22,.45)}' +
             '@media (max-height:850px){' +
                 '.afd-hero{padding:8px 14px;margin-bottom:6px}' +
                 '.afd-hero-value{font-size:1.5rem}' +
@@ -69,8 +71,8 @@
                 '.afd-close{padding:8px 0}' +
             '}' +
             '@media (max-height:650px){' +
-                '.afd-hero{padding:6px 14px}' +
-                '.afd-hero-value{font-size:1.3rem;line-height:1.05}' +
+                '.afd-hero{padding:5px 14px;margin-bottom:5px}' +
+                '.afd-hero-value{font-size:1.22rem;line-height:1.02}' +
                 '.afd-tile-value{font-size:.95rem}' +
                 '.afd-hero-sub{font-size:.72rem}' +
                 '.afd-tile-sub{display:none}' +
@@ -390,8 +392,10 @@
                 '<div class="navigation-tabs__item selector sfm-retry" style="margin-top:6px;width:100%;justify-content:center;display:none">' +
                     '<span>Повторить</span>' +
                 '</div>' +
-                '<div class="navigation-tabs__item selector sfm-close afd-close" style="margin-top:8px;width:100%;justify-content:center">' +
-                    '<span>Закрыть</span>' +
+                '<div style="text-align:center;margin-top:6px">' +
+                    '<div class="selector sfm-close afd-close-x" title="Закрыть">' +
+                        '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>' +
+                    '</div>' +
                 '</div>' +
             '</div>');
 
