@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // Топливо · Auris — плагин Lampa, версия 3.2.0 (25.12.2026)
+    // Топливо · Auris — плагин Lampa, версия 3.2.1 (25.12.2026)
     // Изменения v2: защита от двойной загрузки, стандартный старт по appready,
     // кэш сводки на 15 минут, честные ошибки с кнопкой «Повторить»,
     // фокус пульта возвращается туда, откуда открыли, данные экранируются,
@@ -281,7 +281,7 @@
                 html += '</div>';
             }
 
-            // Заработок «на жизнь»: неделя, месяц, год (проект EarningsBot Lampa)
+            // Заработок, полный профит: неделя, месяц, год (проект EarningsBot Lampa)
             if (earnings && earnings.week && earnings.month && earnings.year) {
                 function ecard(label, value, sub) {
                     return '<div class="afd-ecard"><div class="afd-elabel">' + label + '</div>' +
@@ -289,9 +289,9 @@
                         '<div class="afd-esub">' + sub + '</div></div>';
                 }
                 html += '<div class="afd-earn">' +
-                    ecard(icon('banknote', '#4ade80') + 'Заработок · неделя', earnings.week.life, 'на жизнь · ' + esc(earnings.week.period || '')) +
-                    ecard('Заработок · месяц', earnings.month.life, 'на жизнь') +
-                    ecard('Заработок · год', earnings.year.life, 'на жизнь') +
+                    ecard(icon('banknote', '#4ade80') + 'Заработок · неделя', earnings.week.life, 'полный профит · ' + esc(earnings.week.period || '')) +
+                    ecard('Заработок · месяц', earnings.month.life, 'полный профит') +
+                    ecard('Заработок · год', earnings.year.life, 'полный профит') +
                     '</div>';
             }
 
