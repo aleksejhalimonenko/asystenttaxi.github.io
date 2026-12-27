@@ -2042,54 +2042,201 @@ function filterDataByPeriod(data, period) {
 }
 
 // ── ADD FUEL ───────────────────────────────────────────
+// Лёгкая светлая форма по прототипу. Отправка в Apps Script не меняется:
+// те же поля mileage / fuelType / fuelAmount / fuelCost / distance / comment.
+function _prevFuelFill(type) {
+  try {
+    var cached = readCache('fuel');
+    var list = cached && Array.isArray(cached.data) ? cached.data : null;
+    if (!list) return null;
+    var isGas = type === 'газ';
+    var same = list.filter(function(e) {
+      var t = (e.fuelType || '').toLowerCase();
+      var eGas = t.includes('газ');
+      var ePetrol = t.includes('бензин') || t.includes('petrol');
+      return isGas ? eGas : ePetrol;
+    }).filter(function(e) { return parseFloat(e.mileage) > 0; });
+    if (!same.length) return null;
+    same.sort(function(a, b) {
+      var d = parseCustomDate(b.date) - parseCustomDate(a.date);
+      return d !== 0 ? d : parseFloat(b.mileage) - parseFloat(a.mileage);
+    });
+    return same[0];
+  } catch(e) { return null; }
+}
+
+function setFuelType(type) {
+  var hidden = document.getElementById('fuelType');
+  if (hidden) hidden.value = type;
+  document.querySelectorAll('.fuel-type-seg .ios-seg-btn').forEach(function(b) {
+    b.classList.toggle('active', b.dataset.type === type);
+  });
+  updateFuelFormHints();
+}
+
+function updateFuelFormHints() {
+  var mileageEl = document.getElementById('fuelMileage');
+  var amountEl  = document.getElementById('fuelAmount');
+  var costEl    = document.getElementById('fuelCost');
+  var typeEl    = document.getElementById('fuelType');
+  var priceEl   = document.getElementById('fuelPriceVal');
+  var hintEl    = document.getElementById('fuelHint');
+  var distEl    = document.getElementById('fuelDistance');
+  if (!mileageEl || !hintEl) return;
+
+  var mileage = parseFloat(String(mileageEl.value).replace(',', '.'));
+  var liters  = parseFloat(String(amountEl.value).replace(',', '.'));
+  var cost    = parseFloat(String(costEl.value).replace(',', '.'));
+  var type    = (typeEl && typeEl.value) || 'газ';
+
+  // Цена за литр — только показ, считается сама
+  if (priceEl) {
+    priceEl.textContent = (liters > 0 && cost > 0)
+      ? (cost / liters).toFixed(2).replace('.', ',') + ' zł · посчиталась сама'
+      : 'посчитается сама';
+  }
+
+  var prev = _prevFuelFill(type);
+  if (!prev) {
+    if (distEl) distEl.value = '';
+    hintEl.style.display = 'none';
+    return;
+  }
+  var prevKm = parseFloat(prev.mileage);
+  hintEl.style.display = 'block';
+  if (!(mileage > 0)) {
+    if (distEl) distEl.value = '';
+    hintEl.innerHTML = 'Прошлая заправка (' + type + ') на <b>' +
+      Math.round(prevKm).toLocaleString('ru') + ' км</b> · введи пробег — посчитаю расстояние и расход';
+    return;
+  }
+  var dist = Math.round(mileage - prevKm);
+  if (dist <= 0) {
+    if (distEl) distEl.value = '';
+    hintEl.innerHTML = 'Пробег не больше прошлой заправки (' +
+      Math.round(prevKm).toLocaleString('ru') + ' км) — проверь цифру';
+    return;
+  }
+  if (distEl) distEl.value = dist;
+  if (liters > 0) {
+    var cons = (liters / dist * 100).toFixed(2).replace('.', ',');
+    hintEl.innerHTML = 'Прошло <b>' + dist.toLocaleString('ru') +
+      ' км</b> с прошлой заправки · расход выйдет <b>' + cons + ' л/100</b>';
+  } else {
+    hintEl.innerHTML = 'Прошло <b>' + dist.toLocaleString('ru') +
+      ' км</b> с прошлой заправки · введи литры — посчитаю расход';
+  }
+}
+
 function renderAddFuel(data) {
-  const lastKm = data && data.endKm ? data.endKm : '';
+  var lastKm = data && data.endKm ? data.endKm : '';
+  if (!lastKm) {
+    try {
+      var fc = readCache('fuel');
+      if (fc && Array.isArray(fc.data) && fc.data.length) {
+        var kms = fc.data.map(function(e) { return parseFloat(e.mileage) || 0; });
+        var mx = Math.max.apply(null, kms);
+        if (mx > 0) lastKm = mx;
+      }
+    } catch(e) {}
+  }
   window._lastKnownKm = lastKm;
+
+  // Шапка по прототипу: серая подпись над заголовком, крестик справа вместо шестерёнки
+  if (DOM.headerTitle) DOM.headerTitle.textContent = 'Заправка';
+  if (DOM.headerSub) {
+    DOM.headerSub.textContent = 'Новая запись';
+    var hdr = document.getElementById('iosHeader');
+    var top = hdr && hdr.querySelector('.ios-hdr-top');
+    if (hdr && top && DOM.headerSub.parentNode === hdr) {
+      hdr.insertBefore(DOM.headerSub, top);
+      DOM.headerSub.style.paddingBottom = '2px';
+    }
+  }
+  var gear = document.querySelector('.hdr-gear');
+  if (gear) {
+    gear.href = '?page=fuel';
+    gear.title = 'Закрыть';
+    gear.setAttribute('aria-label', 'Закрыть');
+    gear.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  }
+
+  var now = new Date();
+  var today = now.getFullYear() + '-' +
+    String(now.getMonth() + 1).padStart(2, '0') + '-' +
+    String(now.getDate()).padStart(2, '0');
+
   DOM.pageContent.innerHTML = `
-    <div class="anim">
+    <div class="anim fuel-form">
 
-      <div class="form-section-label">Данные заправки</div>
-      <div class="form-group-box">
-        <div class="form-row">
-          <label class="form-lbl" for="fuelMileage">Пробег <span style="color:var(--red)">*</span></label>
-          <input class="form-inp" type="number" id="fuelMileage" placeholder="км" value="${lastKm}" min="0">
-        </div>
-        <div class="form-row">
-          <label class="form-lbl" for="fuelType">Тип топлива <span style="color:var(--red)">*</span></label>
-          <select class="form-select" id="fuelType">
-            <option value="">Выбрать</option>
-            <option value="газ">Газ</option>
-            <option value="бензин">Бензин</option>
-            <option value="дизель">Дизель</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="form-lbl" for="fuelAmount">Объём <span style="color:var(--red)">*</span></label>
-          <input class="form-inp" type="number" step="0.01" id="fuelAmount" placeholder="литры" min="0.01">
-        </div>
-        <div class="form-row">
-          <label class="form-lbl" for="fuelCost">Стоимость <span style="color:var(--red)">*</span></label>
-          <input class="form-inp" type="number" step="0.01" id="fuelCost" placeholder="PLN" min="0.01">
-        </div>
-        <div class="form-row">
-          <label class="form-lbl" for="fuelDistance">Расстояние</label>
-          <input class="form-inp" type="number" id="fuelDistance" placeholder="км от прошлой" min="0">
-        </div>
+      <div class="ios-seg fuel-type-seg">
+        <button type="button" class="ios-seg-btn active" data-type="газ" onclick="setFuelType('газ')"><span class="fuel-dot gas"></span>Газ</button>
+        <button type="button" class="ios-seg-btn" data-type="бензин" onclick="setFuelType('бензин')"><span class="fuel-dot petrol"></span>Бензин</button>
       </div>
-      <p class="form-hint">* обязательно · Расстояние — от предыдущей заправки</p>
+      <input type="hidden" id="fuelType" value="газ">
+      <input type="hidden" id="fuelDistance" value="">
+      <input type="hidden" id="fuelComment" value="">
 
-      <div class="form-section-label" style="margin-top:16px">Комментарий <span style="color:var(--text2);font-size:12px">(необязательно)</span></div>
       <div class="form-group-box">
         <div class="form-row">
-          <input class="form-inp" type="text" id="fuelComment" placeholder="Заправка на трассе, полный бак…" style="text-align:left">
+          <label class="form-lbl fuel-lbl" for="fuelMileage">Пробег</label>
+          <span class="fuel-val"><input class="form-inp fuel-inp" type="number" inputmode="numeric" id="fuelMileage" placeholder="0" value="${lastKm}" min="0" oninput="updateFuelFormHints()"><span class="fuel-unit">км</span></span>
+        </div>
+        <div class="form-row">
+          <label class="form-lbl fuel-lbl" for="fuelAmount">Литры</label>
+          <span class="fuel-val"><input class="form-inp fuel-inp" type="number" inputmode="decimal" step="0.01" id="fuelAmount" placeholder="0,00" min="0.01" oninput="updateFuelFormHints()"><span class="fuel-unit">л</span></span>
+        </div>
+        <div class="form-row">
+          <label class="form-lbl fuel-lbl" for="fuelCost">Сумма</label>
+          <span class="fuel-val"><input class="form-inp fuel-inp" type="number" inputmode="decimal" step="0.01" id="fuelCost" placeholder="0,00" min="0.01" oninput="updateFuelFormHints()"><span class="fuel-unit">zł</span></span>
+        </div>
+        <div class="form-row">
+          <span class="form-lbl fuel-lbl">Цена за литр</span>
+          <span class="fuel-price" id="fuelPriceVal">посчитается сама</span>
         </div>
       </div>
 
-      <button class="ios-btn-primary" id="submitFuelBtn" onclick="submitFuel(event)">Добавить заправку</button>
+      <div class="form-group-box fuel-form-gap">
+        <div class="form-row">
+          <label class="form-lbl" for="fuelFullTank">До полного бака</label>
+          <input type="checkbox" class="ios-toggle" id="fuelFullTank" checked>
+        </div>
+        <div class="form-row">
+          <label class="form-lbl fuel-lbl" for="fuelDate">Дата</label>
+          <input class="form-inp fuel-date" type="date" id="fuelDate" value="${today}">
+        </div>
+      </div>
+
+      <div class="fuel-hint" id="fuelHint" style="display:none"></div>
+
+      <button class="ios-btn-primary" id="submitFuelBtn" onclick="submitFuel(event)">Сохранить заправку</button>
+      <a class="fuel-cancel" href="?page=fuel">Отмена</a>
       <div id="formMessage" style="display:none"></div>
 
     </div>
   `;
+
+  updateFuelFormHints();
+
+  // Если кэша топлива нет — тихо подгружаем список заправок только для подсказки
+  var fc2 = null;
+  try { fc2 = readCache('fuel'); } catch(e) {}
+  if (!fc2 || !Array.isArray(fc2.data) || !fc2.data.length) {
+    fetch(GAS_BASE_URL + '?page=fuel')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(fresh) {
+        if (!Array.isArray(fresh) || !fresh.length) return;
+        writeCache('fuel', fresh);
+        var kmEl = document.getElementById('fuelMileage');
+        if (kmEl && !kmEl.value) {
+          var kms = fresh.map(function(e) { return parseFloat(e.mileage) || 0; });
+          var mx = Math.max.apply(null, kms);
+          if (mx > 0) { kmEl.value = mx; window._lastKnownKm = mx; }
+        }
+        updateFuelFormHints();
+      })
+      .catch(function() {});
+  }
 }
 
 const GAS_POST_URL = 'https://script.google.com/macros/s/AKfycbwrKqSXxg0nNnTF0tvqWFRYyPiJ9yQyORsnsPz35iYpwMmNI8BSkHnF20iHePZbQIDf/exec';
@@ -2150,7 +2297,7 @@ async function submitFuel(e) {
     if (result.success) {
       // Пробег оставляем (последний известный), остальное чистим
       document.getElementById('fuelMileage').value  = window._lastKnownKm || '';
-      document.getElementById('fuelType').value     = '';
+      setFuelType('газ');
       document.getElementById('fuelAmount').value   = '';
       document.getElementById('fuelCost').value     = '';
       document.getElementById('fuelDistance').value = '';
@@ -2159,6 +2306,7 @@ async function submitFuel(e) {
       // Инвалидируем кэш — при следующем открытии fuel/home данные обновятся
       localStorage.removeItem('cache_v2_fuel');
       localStorage.removeItem('cache_v2_home'); // инвалидируем кэш после новой заправки
+      updateFuelFormHints();
     }
   } catch(err) {
     msg.style.display = 'block';
@@ -2167,7 +2315,7 @@ async function submitFuel(e) {
   }
 
   btn.disabled = false;
-  btn.textContent = 'Добавить заправку';
+  btn.textContent = 'Сохранить заправку';
 }
 
 // ── SERVICE ────────────────────────────────────────────
@@ -2187,79 +2335,191 @@ function getServiceIconSVG(type) {
 }
 
 // ── ADD SERVICE ───────────────────────────────────────
+// Лёгкая светлая форма по прототипу. Отправка в Apps Script не меняется:
+// action/type/description/mileage/date/delivery/partsCost/workCost/total.
+// «Сумма» пишется в workCost, детали и доставка — 0, итог тот же.
+var SVC_CATS = ['Масло','Фильтры','ГБО','Тормоза','КПП','Электрика','Кузов','Прочее'];
+
+function _svcIntervalFor(cat) {
+  var c = {};
+  try { c = JSON.parse(localStorage.getItem('car_settings') || '{}'); } catch(e) {}
+  if (cat === 'Масло') return parseFloat(c.oilInterval) || 10000;
+  if (cat === 'ГБО')   return parseFloat(c.gboInterval) || '';
+  if (cat === 'КПП')   return parseFloat(c.kppInterval) || '';
+  return '';
+}
+
+function _kmPerMonth() {
+  try {
+    var cached = readCache('fuel');
+    var list = cached && Array.isArray(cached.data) ? cached.data : null;
+    if (!list) return null;
+    var pts = list.filter(function(e) {
+      return parseFloat(e.mileage) > 0 && !isNaN(parseCustomDate(e.date));
+    }).sort(function(a, b) { return parseCustomDate(a.date) - parseCustomDate(b.date); });
+    if (pts.length < 2) return null;
+    var last = pts[pts.length - 1];
+    var lastDate = parseCustomDate(last.date);
+    var cutoff = new Date(lastDate); cutoff.setMonth(cutoff.getMonth() - 6);
+    var recent = pts.filter(function(e) { return parseCustomDate(e.date) >= cutoff; });
+    var from = recent.length >= 2 ? recent[0] : pts[0];
+    var months = (lastDate - parseCustomDate(from.date)) / (30.44 * 24 * 3600 * 1000);
+    var km = parseFloat(last.mileage) - parseFloat(from.mileage);
+    if (months < 1 || km <= 0) return null;
+    return km / months;
+  } catch(e) { return null; }
+}
+
+function setSvcCat(cat) {
+  var hidden = document.getElementById('svcType');
+  if (hidden) hidden.value = cat;
+  document.querySelectorAll('#svcFormChips .chip').forEach(function(ch) {
+    ch.classList.toggle('active', ch.dataset.cat === cat);
+  });
+  var iv = document.getElementById('svcNextInterval');
+  if (iv) iv.value = _svcIntervalFor(cat);
+  updateSvcHints();
+}
+
+function updateSvcHints() {
+  var hintEl = document.getElementById('svcHint');
+  var rowEl  = document.getElementById('svcNextRow');
+  var remEl  = document.getElementById('svcRemind');
+  var ivEl   = document.getElementById('svcNextInterval');
+  var kmEl   = document.getElementById('svcMileage');
+  if (!hintEl || !ivEl || !kmEl) return;
+  var remind = !remEl || remEl.checked;
+  if (rowEl) rowEl.style.display = remind ? 'flex' : 'none';
+  var interval = parseFloat(String(ivEl.value).replace(',', '.'));
+  var mileage  = parseFloat(String(kmEl.value).replace(/\s/g, '').replace(',', '.'));
+  var pace = _kmPerMonth();
+  if (!remind || !(interval > 0) || !(mileage > 0) || !pace) {
+    hintEl.style.display = 'none';
+    return;
+  }
+  var nextKm = Math.round(mileage + interval);
+  var months = interval / pace;
+  var monthsTxt = months < 1.5 ? 'примерно через месяц'
+    : 'примерно через ' + Math.round(months) + ' мес.';
+  hintEl.style.display = 'block';
+  hintEl.innerHTML = 'Следующая замена на <b>' + nextKm.toLocaleString('ru') +
+    ' км</b> · ' + monthsTxt + ' при твоём темпе ~' +
+    Math.round(pace).toLocaleString('ru') + ' км/мес';
+}
+
 function renderAddService(data) {
-  const lastKm = data && data.endKm ? data.endKm : '';
-  const cur = (function(){ try { return JSON.parse(localStorage.getItem('car_settings')||'{}').currency||'PLN'; } catch(e){ return 'PLN'; } })();
-  const today = new Date().toISOString().slice(0,10);
+  var lastKm = data && data.endKm ? data.endKm : '';
+  if (!lastKm) {
+    try {
+      var fc = readCache('fuel');
+      if (fc && Array.isArray(fc.data) && fc.data.length) {
+        var kms = fc.data.map(function(e) { return parseFloat(e.mileage) || 0; });
+        var mx = Math.max.apply(null, kms);
+        if (mx > 0) lastKm = mx;
+      }
+    } catch(e) {}
+  }
+  var cur = 'zł';
+  try { cur = JSON.parse(localStorage.getItem('car_settings') || '{}').currency || 'zł'; } catch(e) {}
+  var now = new Date();
+  var today = now.getFullYear() + '-' +
+    String(now.getMonth() + 1).padStart(2, '0') + '-' +
+    String(now.getDate()).padStart(2, '0');
+
+  // Шапка по прототипу: серая подпись над заголовком, крестик справа
+  if (DOM.headerTitle) DOM.headerTitle.textContent = 'Обслуживание';
+  if (DOM.headerSub) {
+    DOM.headerSub.textContent = 'Новая запись';
+    var hdr = document.getElementById('iosHeader');
+    var top = hdr && hdr.querySelector('.ios-hdr-top');
+    if (hdr && top && DOM.headerSub.parentNode === hdr) {
+      hdr.insertBefore(DOM.headerSub, top);
+      DOM.headerSub.style.paddingBottom = '2px';
+    }
+  }
+  var gear = document.querySelector('.hdr-gear');
+  if (gear) {
+    gear.href = '?page=service';
+    gear.title = 'Закрыть';
+    gear.setAttribute('aria-label', 'Закрыть');
+    gear.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  }
+
+  var chips = SVC_CATS.map(function(cat, i) {
+    return '<button type="button" class="chip' + (i === 0 ? ' active' : '') +
+      '" data-cat="' + cat + '" onclick="setSvcCat(\'' + cat + '\')">' + cat + '</button>';
+  }).join('');
 
   DOM.pageContent.innerHTML = `
-    <div class="anim">
+    <div class="anim fuel-form svc-form">
 
-      <div class="form-section-label">Данные записи</div>
+      <div class="form-section-label">Что делали</div>
+      <div class="chips svc-form-chips" id="svcFormChips">${chips}</div>
+      <input type="hidden" id="svcType" value="Масло">
+      <input type="hidden" id="svcPartsCost" value="0">
+      <input type="hidden" id="svcDelivery" value="0">
+      <span id="svcTotal" style="display:none"></span>
+
       <div class="form-group-box">
         <div class="form-row">
-          <label class="form-lbl" for="svcType">Тип работ <span style="color:var(--red)">*</span></label>
-          <select class="form-select" id="svcType">
-            <option value="">Выбрать</option>
-            <option value="Плановое ТО">Плановое ТО</option>
-            <option value="Ремонт">Ремонт</option>
-            <option value="Покупка запчастей">Покупка запчастей</option>
-            <option value="Переобувка">Переобувка</option>
-            <option value="Расходники">Расходники</option>
-          </select>
+          <label class="form-lbl fuel-lbl" for="svcDesc">Описание</label>
+          <input class="form-inp svc-desc" type="text" id="svcDesc" placeholder="Что именно делали">
         </div>
         <div class="form-row">
-          <label class="form-lbl" for="svcDate">Дата <span style="color:var(--red)">*</span></label>
-          <input class="form-inp" type="date" id="svcDate" value="${today}">
+          <label class="form-lbl fuel-lbl" for="svcMileage">Пробег</label>
+          <span class="fuel-val"><input class="form-inp fuel-inp" type="number" inputmode="numeric" id="svcMileage" placeholder="0" value="${lastKm}" min="0" oninput="updateSvcHints()"><span class="fuel-unit">км</span></span>
         </div>
         <div class="form-row">
-          <label class="form-lbl" for="svcMileage">Пробег</label>
-          <input class="form-inp" type="text" id="svcMileage" placeholder="км (необязательно)" value="${lastKm}">
+          <label class="form-lbl fuel-lbl" for="svcWorkCost">Сумма</label>
+          <span class="fuel-val"><input class="form-inp fuel-inp" type="number" inputmode="decimal" step="0.01" id="svcWorkCost" placeholder="0,00" min="0"><span class="fuel-unit">${cur}</span></span>
+        </div>
+        <div class="form-row">
+          <label class="form-lbl fuel-lbl" for="svcDate">Дата</label>
+          <input class="form-inp fuel-date" type="date" id="svcDate" value="${today}">
         </div>
       </div>
 
-      <div class="form-section-label" style="margin-top:16px">Описание <span style="color:var(--red)">*</span></div>
-      <div class="form-group-box">
+      <div class="form-group-box fuel-form-gap">
         <div class="form-row">
-          <textarea class="form-inp" id="svcDesc" rows="3" placeholder="Перечень проведённых работ / установленных деталей…" style="text-align:left;resize:none;min-height:72px"></textarea>
+          <label class="form-lbl" for="svcRemind">Напомнить о следующем</label>
+          <input type="checkbox" class="ios-toggle" id="svcRemind" checked onchange="updateSvcHints()">
+        </div>
+        <div class="form-row" id="svcNextRow">
+          <label class="form-lbl fuel-lbl" for="svcNextInterval">Следующая замена через</label>
+          <span class="fuel-val"><input class="form-inp fuel-inp" type="number" inputmode="numeric" id="svcNextInterval" placeholder="—" value="10000" min="0" oninput="updateSvcHints()"><span class="fuel-unit">км</span></span>
         </div>
       </div>
 
-      <div class="form-section-label" style="margin-top:16px">Стоимость</div>
-      <div class="form-group-box">
-        <div class="form-row">
-          <label class="form-lbl" for="svcPartsCost">Детали <span style="color:var(--text2);font-size:12px">(${cur})</span></label>
-          <input class="form-inp" type="number" step="0.01" id="svcPartsCost" placeholder="0" min="0" value="0">
-        </div>
-        <div class="form-row">
-          <label class="form-lbl" for="svcDelivery">Доставка <span style="color:var(--text2);font-size:12px">(${cur})</span></label>
-          <input class="form-inp" type="number" step="0.01" id="svcDelivery" placeholder="0" min="0" value="0">
-        </div>
-        <div class="form-row">
-          <label class="form-lbl" for="svcWorkCost">Работы <span style="color:var(--text2);font-size:12px">(${cur})</span></label>
-          <input class="form-inp" type="number" step="0.01" id="svcWorkCost" placeholder="0" min="0" value="0">
-        </div>
-        <div class="form-row" style="border-top:1px solid var(--sep);padding-top:10px;margin-top:2px">
-          <label class="form-lbl" style="font-weight:600">Итого</label>
-          <span class="form-inp" id="svcTotal" style="background:var(--accent-bg);color:var(--accent);font-weight:700;display:flex;align-items:center">0 ${cur}</span>
-        </div>
-      </div>
-      <p class="form-hint">* обязательно · Итого = детали + доставка + работы</p>
+      <div class="fuel-hint" id="svcHint" style="display:none"></div>
 
-      <button class="ios-btn-primary" id="submitSvcBtn" onclick="submitService(event)">Добавить запись</button>
+      <button class="ios-btn-primary" id="submitSvcBtn" onclick="submitService(event)">Сохранить обслуживание</button>
+      <a class="fuel-cancel" href="?page=service">Отмена</a>
       <div id="svcFormMessage" style="display:none"></div>
 
     </div>
   `;
 
-  ['svcPartsCost','svcDelivery','svcWorkCost'].forEach(function(id) {
-    document.getElementById(id).addEventListener('input', function() {
-      const p = parseFloat(document.getElementById('svcPartsCost').value)||0;
-      const d = parseFloat(document.getElementById('svcDelivery').value)||0;
-      const w = parseFloat(document.getElementById('svcWorkCost').value)||0;
-      document.getElementById('svcTotal').textContent = (p+d+w).toFixed(2).replace(/\.00$/,'') + ' ' + cur;
-    });
-  });
+  setSvcCat('Масло');
+
+  // Если кэша топлива нет — тихо подгружаем только для темпа км/мес и пробега
+  var fc2 = null;
+  try { fc2 = readCache('fuel'); } catch(e) {}
+  if (!fc2 || !Array.isArray(fc2.data) || !fc2.data.length) {
+    fetch(GAS_BASE_URL + '?page=fuel')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(fresh) {
+        if (!Array.isArray(fresh) || !fresh.length) return;
+        writeCache('fuel', fresh);
+        var kmEl = document.getElementById('svcMileage');
+        if (kmEl && !kmEl.value) {
+          var kms = fresh.map(function(e) { return parseFloat(e.mileage) || 0; });
+          var mx = Math.max.apply(null, kms);
+          if (mx > 0) kmEl.value = mx;
+        }
+        updateSvcHints();
+      })
+      .catch(function() {});
+  }
 }
 
 async function submitService(e) {
@@ -2325,7 +2585,7 @@ async function submitService(e) {
     msg.textContent = (result.success ? '\u2713 ' : '\u2715 ') + result.message;
 
     if (result.success) {
-      document.getElementById('svcType').value      = '';
+      setSvcCat('Масло');
       document.getElementById('svcDesc').value      = '';
       document.getElementById('svcPartsCost').value = '0';
       document.getElementById('svcDelivery').value  = '0';
@@ -2341,7 +2601,7 @@ async function submitService(e) {
   }
 
   btn.disabled = false;
-  btn.textContent = '\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0437\u0430\u043f\u0438\u0441\u044c';
+  btn.textContent = 'Сохранить обслуживание';
 }
 
 

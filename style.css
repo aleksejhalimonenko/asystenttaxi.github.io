@@ -1529,3 +1529,28 @@ html, body { background: #f2f2f7; color: var(--text); }
 .period-seg::-webkit-scrollbar { display:none; }
 .period-seg .ios-seg-btn { flex:1 0 auto; text-align:center; padding:7px 14px; }
 .period-seg .ios-seg-btn.active { font-weight:700; }
+
+/* Форма заправки по прототипу: лёгкая светлая */
+.fuel-form .fuel-type-seg { display:flex; margin-bottom:14px; padding:3px; }
+.fuel-form .fuel-type-seg .ios-seg-btn { flex:1; text-align:center; padding:8px; font-size:15px; background:transparent; border:none; cursor:pointer; font-family:inherit; }
+.fuel-form .fuel-type-seg .ios-seg-btn.active { background:#fff; color:#111; font-weight:600; box-shadow:0 1px 4px rgba(0,0,0,0.08); border-radius:9px; }
+.fuel-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; vertical-align:1px; }
+.fuel-dot.gas { background:#ff9500; }
+.fuel-dot.petrol { background:#ff3b30; }
+.fuel-form .form-row { padding:13px 16px; }
+.fuel-lbl { color:#8a8a93 !important; min-width:0; }
+.fuel-val { flex:1; display:flex; align-items:baseline; justify-content:flex-end; gap:5px; }
+.fuel-inp { flex:0 1 auto; width:130px; font-size:17px; font-weight:700; color:#111; text-align:right; }
+.fuel-unit { color:#8a8a93; font-size:15px; }
+.fuel-price { margin-left:auto; color:#8a8a93; font-size:15px; text-align:right; }
+.fuel-form-gap { margin-top:12px; }
+.fuel-form .ios-toggle { margin-left:auto; flex-shrink:0; }
+.fuel-date { flex:1; text-align:right; font-size:15px; color:#111; font-family:inherit; }
+.fuel-hint { background:rgba(10,132,255,0.08); border-radius:18px; padding:12px 16px; margin:14px 0; font-size:13px; color:#55555e; line-height:1.5; }
+.fuel-hint b { color:#111; }
+.fuel-form .ios-btn-primary { margin-top:0; padding:15px; font-size:16px; font-weight:700; }
+.fuel-cancel { display:block; text-align:center; color:#8a8a93; font-size:14px; padding:12px 6px 6px; text-decoration:none; }
+.svc-form-chips { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:14px; }
+.svc-form-chips .chip { font-family:inherit; font-size:13px; padding:6px 13px; border-radius:16px; cursor:pointer; }
+.svc-form-chips .chip.active { background:#111; color:#fff; border-color:transparent; font-weight:600; }
+.svc-desc { flex:1; text-align:right; font-size:15px; color:#111; }
