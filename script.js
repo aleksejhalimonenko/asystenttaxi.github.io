@@ -178,7 +178,6 @@ async function loadData() {
   DOM.kmBadge.style.display = 'none';
   DOM.addFuelBadge.style.display = 'none';
   DOM.addServiceBadge.style.display = 'none';
-  if (page === 'service') DOM.addServiceBadge.style.display = 'flex';
 
   if (typeof destroyFuelChart === 'function') destroyFuelChart();
 
@@ -2475,390 +2474,321 @@ function _updateGvsB(data, period) {
 }
 
 
+// ── SERVICE: один период на все карточки, сроки всегда текущие ──
+function _svcEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function _svcWord(n, forms) {
+  var a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return forms[2];
+  if (b > 1 && b < 5) return forms[1];
+  if (b === 1) return forms[0];
+  return forms[2];
+}
+var SVC_CATS_ALL = [
+  {key:'to',      lbl:'Плановое ТО', color:'#0a84ff', path:'<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>'},
+  {key:'repair',  lbl:'Ремонт',      color:'#ff9500', path:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'},
+  {key:'tires',   lbl:'Шины',        color:'#30d158', path:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>'},
+  {key:'parts',   lbl:'Запчасти',    color:'#af52de', path:'<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>'},
+  {key:'other',   lbl:'Прочее',      color:'#8a8a93', path:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'}
+];
+function _svcCatKey(type) {
+  var t = (type || '').toLowerCase();
+  if (t.includes('переобув') || t.includes('шин') || t.includes('резин')) return 'tires';
+  if (t.includes('покупка') || t.includes('запча') || t.includes('расходник')) return 'parts';
+  if (t.includes('ремонт') || t.includes('тормоз') || t.includes('электрик') || t.includes('кузов')) return 'repair';
+  if (t.includes('плановое') || t.includes('обслуживание') || t === 'то' || t.includes('масло') ||
+      t.includes('фильтр') || t.includes('гбо') || t.includes('газ') || t.includes('кпп')) return 'to';
+  return 'other';
+}
+function _svcCat(key) {
+  return SVC_CATS_ALL.filter(function(c){ return c.key === key; })[0] || SVC_CATS_ALL[4];
+}
+function _svcShortTitle(s) {
+  var txt = String(s.description || s.type || 'Обслуживание').replace(/\s+/g, ' ').trim();
+  var cut = txt.split(/\s*[:;]\s*|\s+—\s+|\s+-\s+|\s*\(/)[0].trim();
+  if (cut.length >= 12) txt = cut;
+  if (txt.length > 44) {
+    var short = txt.slice(0, 44);
+    var sp = short.lastIndexOf(' ');
+    txt = (sp > 20 ? short.slice(0, sp) : short).trim() + '…';
+  }
+  return txt || 'Обслуживание';
+}
+
 function renderService(data) {
-  if(!Array.isArray(data)) return;
-  window._svcData=data;
-  window._activeSvcYear=window._activeSvcYear||'all';
-  window._activeSvcCat=window._activeSvcCat||'all';
-  var ccy='zł';
-  try{ccy=JSON.parse(localStorage.getItem('car_settings')||'{}').currency||'zł';}catch(e){}
-  window._svcCcy=ccy;
-
-  var yearsSet={};
-  data.forEach(function(i){try{var y=parseCustomDate(i.date).getFullYear();if(!isNaN(y)&&y>2000)yearsSet[y]=1;}catch(e){} });
-  var years=Object.keys(yearsSet).map(Number).sort(function(a,b){return b-a;});
-
-  var yearChips='<div class="ios-seg period-seg" id="svcYearSeg"><div class="ios-seg-btn'+(window._activeSvcYear==='all'?' active':'')+'" data-year="all">За всё время</div>';
-  years.forEach(function(y){yearChips+='<div class="ios-seg-btn'+(window._activeSvcYear==y?' active':'')+'" data-year="'+y+'">'+y+'</div>';});
-  yearChips+='</div>';
-
-  var svcCats=[{key:'all',lbl:'Все'},{key:'плановое',lbl:'Плановое ТО'},{key:'ремонт',lbl:'Ремонт'},
-    {key:'расходник',lbl:'Расходники'},{key:'переобувка',lbl:'Переобувка'},{key:'покупка',lbl:'Запчасти'},{key:'мойка',lbl:'Мойка'}];
-  var catChips=svcCats.map(function(c){return '<div class="chip'+(window._activeSvcCat===c.key?' active':'')+'" data-cat="'+c.key+'">'+c.lbl+'</div>';}).join('');
-
-  var _svcYear=window._activeSvcYear||'all';
-  var _periodData=_svcYear==='all'?data:data.filter(function(i){try{return parseCustomDate(i.date).getFullYear()===parseInt(_svcYear);}catch(e){return false;}});
-  var totalAll=_periodData.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
-  if (DOM.headerSub) DOM.headerSub.textContent = _periodData.length + ' записей · ' + Math.round(totalAll).toLocaleString('ru') + ' ' + ccy;
-  var _svcCompare='';
-  if(_svcYear!=='all'){
-    var _y=parseInt(_svcYear),_now=new Date();
-    var _cur=_periodData.filter(function(i){return _y!==_now.getFullYear()||parseCustomDate(i.date)<=_now;}).reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
-    var _prev=data.filter(function(i){var d=parseCustomDate(i.date);var lim=new Date(_y-1,_now.getMonth(),_now.getDate());return d.getFullYear()===_y-1&&(_y!==_now.getFullYear()||d<=lim);}).reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
-    if(_prev>0&&_cur>0){var _pc=Math.round((_cur-_prev)/_prev*100);_svcCompare='<div class="hero-sub" style="color:'+(_pc<=0?'#1f9d4d':'#ff3b30')+';font-weight:600">'+(_pc<=0?'↓ ':'↑ +')+_pc+'% к '+(_y-1)+' году'+(_y===_now.getFullYear()?' за тот же период':'')+'</div>';}
+  if (!Array.isArray(data)) return;
+  window._svcData = data;
+  window._activeSvcYear = window._activeSvcYear || 'all';
+  window._activeSvcCat = window._activeSvcCat || 'all';
+  if (!SVC_CATS_ALL.some(function(c){ return c.key === window._activeSvcCat; }) && window._activeSvcCat !== 'all') {
+    window._activeSvcCat = 'all';
   }
-  var _home={}; try{var _hc=readCache('home'); _home=(_hc&&_hc.data)?_hc.data:{};}catch(e){}
-  function _dl(name, raw, unit, clr, path){
-    if(raw===undefined||raw===null||raw==='') return '';
-    var n=parseFloat(String(raw).replace(/\s/g,''));
-    var over=isNaN(n)||n<0||String(raw).toLowerCase().includes('просроч');
-    var val=over?'<span style="color:var(--red);font-weight:600">Просрочено</span>':'<span style="color:#8a8a93">'+Math.round(n).toLocaleString('ru')+' '+unit+'</span>';
-    return '<div class="row"><div class="rem-row-icon" style="color:'+(over?'var(--red)':clr)+'"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'+path+'</svg></div><div class="row-body"><div class="row-title">'+name+'</div></div><div class="row-right">'+val+'</div></div>';
-  }
-  var deadlinesHTML='';
-  var _rows=
-    _dl('Масло двигателя',_home.nextOilChange,'км','#ff9500','<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>')+
-    _dl('Обслуживание газа',_home.gasServiceDue,'км','#0a84ff','<path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M3 22h18"/>')+
-    _dl('Страховка',_home.insuranceEnds,'дней','#30d158','<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/>')+
-    _dl('Масло КПП',_home.nextGearboxOilChange,'км','#ff3b30','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>')+
-    _dl('Диагностика',_home.nextDiagnostic,'км','#ff3b30','<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>');
-  if(_rows) deadlinesHTML='<div class="slbl">Ближайшие сроки</div><div class="group">'+_rows+'</div>';
+  var ccy = 'zł';
+  try { ccy = JSON.parse(localStorage.getItem('car_settings') || '{}').currency || 'zł'; } catch(e) {}
+  window._svcCcy = ccy;
+  if (DOM.addServiceBadge) DOM.addServiceBadge.style.display = 'none';
 
-  DOM.pageContent.innerHTML=
-    '<div class="anim">'+yearChips+
-    '<div class="hero indigo">'+
-      '<div class="hero-lbl">'+(_svcYear==='all'?'Всего на обслуживание':_svcYear+' год · обслуживание')+'</div>'+
-      '<div class="hero-val">'+Math.round(totalAll).toLocaleString('ru')+' <span class="hero-unit">'+ccy+'</span></div>'+
-      '<div class="hero-sub">'+_periodData.length+' записей'+(_svcYear==='all'?' за всё время':'')+'</div>'+_svcCompare+
-      '<div class="hero-icon"><svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>'+
-    '</div>'+
-    deadlinesHTML+
-    '<div id="svcStatsArea"></div>'+
-    '<div class="slbl" style="margin-top:20px">История записей</div>'+
-    '<div class="search-wrap" style="margin-bottom:8px">'+
-      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'+
-      '<input type="text" id="svcSearch" placeholder="Поиск по описанию, типу…" oninput="_applySvcFilters()">'+
-      '<svg id="svcSearchClear" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text2)" stroke-width="2.5" stroke-linecap="round" style="cursor:pointer;display:none" onclick="document.getElementById(\'svcSearch\').value=\'\';_applySvcFilters()"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'+
-    '</div>'+
-    '<div class="chips" id="svcCatChips">'+catChips+'</div>'+
-    '<div id="svcTimeline"></div>'+
+  var yearsSet = {};
+  data.forEach(function(i){ var d = parseCustomDate(i.date); if (!isNaN(d.getTime()) && d.getFullYear() > 2000) yearsSet[d.getFullYear()] = 1; });
+  var years = Object.keys(yearsSet).map(Number).sort(function(a,b){ return b - a; });
+  var year = window._activeSvcYear;
+  if (year !== 'all' && years.indexOf(parseInt(year)) < 0) year = window._activeSvcYear = 'all';
+  var period = year === 'all' ? data.slice()
+    : data.filter(function(i){ return parseCustomDate(i.date).getFullYear() === parseInt(year); });
+  var chartYear = year === 'all' ? new Date().getFullYear() : parseInt(year);
+
+  var segHTML = '<div class="ios-seg period-seg" id="svcYearSeg">' +
+    '<div class="ios-seg-btn' + (year === 'all' ? ' active' : '') + '" data-year="all">За всё время</div>' +
+    years.map(function(y){ return '<div class="ios-seg-btn' + (year == y ? ' active' : '') + '" data-year="' + y + '">' + y + '</div>'; }).join('') + '</div>';
+
+  if (DOM.headerSub) {
+    DOM.headerSub.style.display = '';
+    DOM.headerSub.textContent = period.length + ' ' + _svcWord(period.length, ['запись','записи','записей']) +
+      (year === 'all' ? '' : ' · ' + year);
+  }
+
+  // Ближайшие сроки: всегда текущие, просроченные первыми
+  var home = {};
+  try { var hc = readCache('home'); home = (hc && hc.data) ? hc.data : {}; } catch(e) {}
+  var dlDefs = [
+    {name:'Масло КПП', raw:home.nextGearboxOilChange, unit:'км', clr:'#ff3b30', path:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'},
+    {name:'Диагностика', raw:home.nextDiagnostic, unit:'км', clr:'#ff3b30', path:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'},
+    {name:'Масло двигателя', raw:home.nextOilChange, unit:'км', clr:'#ff9500', path:'<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>', warnBelow:2000},
+    {name:'Обслуживание газа', raw:home.gasServiceDue, unit:'км', clr:'#0a84ff', path:'<path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M3 22h18"/>'},
+    {name:'Страховка', raw:home.insuranceEnds, unit:'days', clr:'#30d158', path:'<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/>'}
+  ];
+  var dlRows = dlDefs.map(function(d, idx) {
+    if (d.raw === undefined || d.raw === null || d.raw === '') return null;
+    var n = parseFloat(String(d.raw).replace(/\s/g, ''));
+    var over = isNaN(n) || n < 0 || String(d.raw).toLowerCase().includes('просроч');
+    var val;
+    if (over) val = '<span style="color:#ff3b30;font-weight:600">Просрочено</span>';
+    else if (d.unit === 'days') val = '<span style="color:#8a8a93">' + _fFmt(Math.round(n)) + ' ' + _svcWord(Math.round(n), ['день','дня','дней']) + '</span>';
+    else if (d.warnBelow && n <= d.warnBelow) val = '<span style="color:#ff9500;font-weight:600">' + _fFmt(Math.round(n)) + ' км</span>';
+    else val = '<span style="color:#8a8a93">' + _fFmt(Math.round(n)) + ' км</span>';
+    return {over:over, idx:idx, html:
+      '<div class="row"><div class="rem-row-icon" style="color:' + (over ? '#ff3b30' : d.clr) + '">' +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' + d.path + '</svg></div>' +
+      '<div class="row-body"><div class="row-title">' + d.name + '</div></div>' +
+      '<div class="row-right">' + val + '</div></div>'};
+  }).filter(Boolean).sort(function(a,b){ return (b.over - a.over) || (a.idx - b.idx); });
+  var deadlinesHTML = dlRows.length
+    ? '<div class="slbl">Ближайшие сроки · всегда текущие</div><div class="group svc-deadlines">' +
+      dlRows.map(function(r){ return r.html; }).join('') + '</div>' : '';
+
+  // Итого и три цифры за период
+  var total = period.reduce(function(s,i){ return s + (parseFloat(i.total) || 0); }, 0);
+  var count = period.length;
+  var avgCost = count ? total / count : 0;
+  var now = new Date(), curYear = now.getFullYear(), curMonth = now.getMonth() + 1;
+  var monthsSpan;
+  if (year === 'all') monthsSpan = Math.max(1, years.length * 12);
+  else monthsSpan = parseInt(year) === curYear ? Math.max(1, curMonth) : 12;
+  var perMonth = total / monthsSpan;
+
+  var gaps = [], withKm = period.filter(function(i){ return parseFloat(i.mileage) > 0; })
+    .sort(function(a,b){ return parseFloat(a.mileage) - parseFloat(b.mileage); });
+  for (var gi = 1; gi < withKm.length; gi++) {
+    var g = parseFloat(withKm[gi].mileage) - parseFloat(withKm[gi-1].mileage);
+    if (g > 0 && g < 50000) gaps.push(g);
+  }
+  var avgGap = gaps.length ? Math.round(gaps.reduce(function(s,v){ return s + v; }, 0) / gaps.length) : null;
+
+  var MON = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  var lastSub = count + ' ' + _svcWord(count, ['визит','визита','визитов']);
+  if (count) {
+    var lastDate = period.reduce(function(l,i){ var d = parseCustomDate(i.date); return (!isNaN(d.getTime()) && d > l) ? d : l; }, new Date(0));
+    if (lastDate.getTime() > 0) {
+      lastSub += ' · последний ' + lastDate.getDate() + ' ' + MON[lastDate.getMonth()] +
+        (lastDate.getFullYear() !== curYear ? ' ' + lastDate.getFullYear() : '');
+      if (year === 'all' || parseInt(year) === curYear) {
+        var diff = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate()) -
+          new Date(lastDate.getFullYear(), lastDate.getMonth(), lastDate.getDate())) / 86400000);
+        if (diff === 0) lastSub += ', сегодня';
+        else if (diff > 0) lastSub += ', ' + diff + ' ' + _svcWord(diff, ['день','дня','дней']) + ' назад';
+      }
+    }
+  }
+
+  // Расходы по месяцам года периода
+  var RU = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+  var months = [];
+  for (var m = 1; m <= 12; m++) months.push({m:m, total:0, count:0});
+  data.forEach(function(i) {
+    var d = parseCustomDate(i.date);
+    if (isNaN(d.getTime()) || d.getFullYear() !== chartYear) return;
+    months[d.getMonth()].total += parseFloat(i.total) || 0;
+    months[d.getMonth()].count++;
+  });
+  var maxMonth = Math.max.apply(null, months.map(function(x){ return x.total; })) || 1;
+  if (!window._svcSelMonth || window._svcSelMonthYear !== chartYear) {
+    var defM = chartYear === curYear ? curMonth : 12;
+    if (chartYear !== curYear) {
+      var withData = months.filter(function(x){ return x.total > 0; });
+      if (withData.length) defM = withData[withData.length - 1].m;
+    }
+    window._svcSelMonth = defM;
+    window._svcSelMonthYear = chartYear;
+  }
+  var selM = window._svcSelMonth;
+  var barsHTML = months.map(function(x) {
+    var isSel = x.m === selM;
+    var h = Math.max(3, Math.round(x.total / maxMonth * 100));
+    return '<div class="svc-month-col' + (isSel ? ' sel' : '') + '" data-month="' + x.m + '">' +
+      '<div class="svc-month-bar" style="height:' + h + '%;background:' + (isSel ? '#0a84ff' : x.total > 0 ? 'rgba(10,132,255,.18)' : 'rgba(120,120,128,.12)') + '"></div></div>';
+  }).join('');
+  var labelsHTML = months.map(function(x) {
+    return '<div class="svc-month-lbl' + (x.m === selM ? ' sel' : '') + '">' + RU[x.m - 1] + '</div>';
+  }).join('');
+  var selMonthData = months[selM - 1];
+
+  // Категории за период
+  var catSums = {}, catTotal = 0;
+  period.forEach(function(i) {
+    var c = parseFloat(i.total) || 0;
+    if (!c) return;
+    var k = _svcCatKey(i.type);
+    catSums[k] = (catSums[k] || 0) + c;
+    catTotal += c;
+  });
+  var catsHTML = SVC_CATS_ALL.filter(function(c){ return catSums[c.key] > 0; }).map(function(c) {
+    var pct = catTotal > 0 ? Math.round(catSums[c.key] / catTotal * 100) : 0;
+    return '<div class="svc-cat-row"><div class="svc-cat-top"><span>' + c.lbl + '</span>' +
+      '<span><b>' + _fFmt(Math.round(catSums[c.key])) + ' ' + ccy + '</b> <span class="svc-cat-pct">' + pct + '%</span></span></div>' +
+      '<div class="svc-cat-track"><div class="svc-cat-fill" style="width:' + pct + '%;background:' + c.color + '"></div></div></div>';
+  }).join('');
+
+  var cat = window._activeSvcCat;
+  var histTypes = [{key:'all', lbl:'Все типы'}].concat(SVC_CATS_ALL.map(function(c){ return {key:c.key, lbl:c.lbl}; }));
+  var histTypesHTML = histTypes.map(function(t) {
+    return '<span data-scat="' + t.key + '" class="' + (cat === t.key ? 'active' : '') + '">' + t.lbl + '</span>';
+  }).join('');
+
+  DOM.pageContent.innerHTML =
+    '<div class="anim">' +
+      segHTML +
+      deadlinesHTML +
+      '<div class="hero">' +
+        '<div class="hero-lbl">' + (year === 'all' ? 'ВСЕГО НА ОБСЛУЖИВАНИЕ · ЗА ВСЁ ВРЕМЯ' : 'ОБСЛУЖИВАНИЕ · ' + year + ' ГОД') + '</div>' +
+        '<div class="hero-val">' + _fFmt(Math.round(total)) + '<span class="hero-unit"> ' + ccy + '</span></div>' +
+        '<div class="hero-sub">' + lastSub + '</div>' +
+      '</div>' +
+      '<div class="mini-grid mini-grid-3">' +
+        '<div class="mini"><div class="mini-val">' + _fFmt(Math.round(avgCost)) + '<span class="u"> ' + ccy + '</span></div><div class="mini-sub">средний чек</div></div>' +
+        '<div class="mini"><div class="mini-val">' + _fFmt(Math.round(perMonth)) + '<span class="u"> ' + ccy + '</span></div><div class="mini-sub">в месяц</div></div>' +
+        '<div class="mini"><div class="mini-val">' + (avgGap ? _fFmt(avgGap) : '—') + '</div><div class="mini-sub">км между визитами</div></div>' +
+      '</div>' +
+      '<div class="group svc-months-card">' +
+        '<div class="fuel-months-head"><span>Расходы по месяцам</span><span class="fuel-months-year">' + chartYear + ' год</span></div>' +
+        '<div class="svc-sel-month" id="svcSelMonth"><b>' + RU[selM - 1] + '</b> · ' + _fFmt(Math.round(selMonthData.total)) + ' ' + ccy +
+          ' <span>на обслуживание</span></div>' +
+        '<div class="svc-months">' + barsHTML + '</div>' +
+        '<div class="svc-month-labels">' + labelsHTML + '</div>' +
+      '</div>' +
+      (catsHTML ? '<div class="slbl">Куда уходят деньги · тот же период</div>' +
+        '<div class="group svc-cats">' + catsHTML + '</div>' : '') +
+      '<div class="fuel-hist-head"><span>История · тот же период</span>' +
+        '<span class="fuel-hist-types svc-hist-types" id="svcHistTypes">' + histTypesHTML + '</span></div>' +
+      '<div class="search-wrap fuel-search">' +
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text2)" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
+        '<input type="text" id="svcSearch" placeholder="Поиск по описанию, типу…" oninput="_applySvcFilters()">' +
+        '<svg id="svcSearchClear" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text2)" stroke-width="2.5" stroke-linecap="round" style="cursor:pointer;display:none" onclick="document.getElementById(\'svcSearch\').value=\'\';_applySvcFilters()"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+      '</div>' +
+      '<div class="group fuel-hist" id="svcTimeline"></div>' +
+      '<div id="svcHistMore"></div>' +
     '</div>';
 
-  document.querySelectorAll('#svcYearSeg .ios-seg-btn').forEach(function(chip){
-    chip.addEventListener('click',function(){
-      window._activeSvcYear=this.dataset.year;
+  if (!window._svcHistShown) window._svcHistShown = 20;
+
+  document.querySelectorAll('#svcYearSeg .ios-seg-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      window._activeSvcYear = this.dataset.year;
+      window._svcHistShown = 20;
+      window._svcSelMonth = null;
+      window._svcSelMonthYear = null;
       renderService(window._svcData);
     });
   });
-  document.querySelectorAll('#svcCatChips .chip').forEach(function(chip){
-    chip.addEventListener('click',function(){
-      document.querySelectorAll('#svcCatChips .chip').forEach(function(c){c.classList.remove('active');});
-      this.classList.add('active'); window._activeSvcCat=this.dataset.cat; _applySvcFilters();
+  document.querySelectorAll('.svc-month-col').forEach(function(col) {
+    col.addEventListener('click', function() {
+      var mm = parseInt(col.dataset.month);
+      window._svcSelMonth = mm;
+      document.querySelectorAll('.svc-month-col').forEach(function(c, i) {
+        var sel = i + 1 === mm;
+        c.classList.toggle('sel', sel);
+        var bar = c.querySelector('.svc-month-bar');
+        if (bar) bar.style.background = sel ? '#0a84ff' : (months[i].total > 0 ? 'rgba(10,132,255,.18)' : 'rgba(120,120,128,.12)');
+      });
+      document.querySelectorAll('.svc-month-lbl').forEach(function(c, i) {
+        c.classList.toggle('sel', i + 1 === mm);
+      });
+      var el = document.getElementById('svcSelMonth');
+      if (el) el.innerHTML = '<b>' + RU[mm - 1] + '</b> · ' + _fFmt(Math.round(months[mm - 1].total)) + ' ' + ccy +
+        ' <span>на обслуживание</span>';
     });
   });
-  _updateSvcStats(); _applySvcFilters();
-}
-
-function _updateSvcStats() {
-  var data=window._svcData||[], ccy=window._svcCcy||'zł';
-  var yearSel=window._activeSvcYear||'all';
-  var curYear=new Date().getFullYear(), curMonth=new Date().getMonth()+1;
-
-  var filtered=yearSel==='all'?data:data.filter(function(i){try{return parseCustomDate(i.date).getFullYear()===parseInt(yearSel);}catch(e){return false;}});
-  var prevYear=yearSel==='all'?null:parseInt(yearSel)-1;
-  var prevData=prevYear?data.filter(function(i){try{return parseCustomDate(i.date).getFullYear()===prevYear;}catch(e){return false;}}):[];
-
-  var total=filtered.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
-  var prevTotal=prevData.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
-  var count=filtered.length, avgCost=count?total/count:0;
-
-  var months=1;
-  if(yearSel==='all'){var allY={};data.forEach(function(i){try{allY[parseCustomDate(i.date).getFullYear()]=1;}catch(e){}});months=Math.max(1,Object.keys(allY).length*12);}
-  else{months=parseInt(yearSel)===curYear?Math.max(1,curMonth):12;}
-  var perMonth=total/months;
-
-  var trendSumHTML='—', trendVisHTML='—';
-  if(prevTotal>0&&total>0){var ps=Math.round(((total-prevTotal)/prevTotal)*100);trendSumHTML='<span class="'+(ps>0?'trend-up':'trend-down')+'">'+(ps>0?'↑':'↓')+Math.abs(ps)+'%</span> к '+prevYear+' году';}
-  else if(yearSel==='all'){trendSumHTML='<span style="color:var(--text2)">все годы</span>';}
-  if(yearSel==='all'){trendVisHTML=count;}
-  else if(prevData.length>0&&count>0){var pv=Math.round(((count-prevData.length)/prevData.length)*100);trendVisHTML='<span class="'+(pv>0?'trend-up':'trend-down')+'">'+(pv>0?'↑':'↓')+Math.abs(pv)+'%</span> к '+prevYear+' году';}
-
-  var lastVisit='—', mostExpStr='';
-  if(filtered.length){
-    var lastDate=filtered.reduce(function(l,i){var d=parseCustomDate(i.date);return d>l?d:l;},new Date(0));
-    if(!isNaN(lastDate)){var diff=Math.floor((new Date()-lastDate)/86400000);lastVisit=diff===0?'сегодня':diff+' дн. назад';}
-    var mostExp=filtered.reduce(function(mx,i){return (parseFloat(i.total)||0)>(parseFloat(mx.total)||0)?i:mx;},filtered[0]);
-    if(mostExp) mostExpStr=Math.round(parseFloat(mostExp.total)||0).toLocaleString('ru')+' '+ccy+' — самый дорогой';
-  }
-
-  var mCounts={};
-  filtered.forEach(function(i){try{var d=parseCustomDate(i.date);var k=d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(' г.','');mCounts[k]=(mCounts[k]||0)+1;}catch(e){}});
-  var busyMonth=Object.keys(mCounts).length?Object.entries(mCounts).sort(function(a,b){return b[1]-a[1];})[0]:null;
-
-  var gaps=[],withKm=filtered.filter(function(i){return parseFloat(i.mileage)>0;}).sort(function(a,b){return parseFloat(a.mileage)-parseFloat(b.mileage);});
-  for(var mi=1;mi<withKm.length;mi++){var g=parseFloat(withKm[mi].mileage)-parseFloat(withKm[mi-1].mileage);if(g>0&&g<50000)gaps.push(g);}
-  var avgGap=gaps.length?Math.round(gaps.reduce(function(s,v){return s+v;},0)/gaps.length):null;
-
-  var cats={to:0,repair:0,consumables:0,tires:0,other:0},catTotal=0;
-  filtered.forEach(function(i){
-    var t=(i.type||'').toLowerCase(),c=parseFloat(i.total)||0;if(!c)return;catTotal+=c;
-    if(t.includes('то')||t.includes('обслуживание')||t.includes('плановое'))cats.to+=c;
-    else if(t.includes('ремонт')||t.includes('замена'))cats.repair+=c;
-    else if(t.includes('расходник')||t.includes('фильтр')||t.includes('масло'))cats.consumables+=c;
-    else if(t.includes('шин')||t.includes('резин')||t.includes('переобув'))cats.tires+=c;
-    else cats.other+=c;
-  });
-  var pct=function(k){return catTotal>0?Math.round(cats[k]/catTotal*100):0;};
-  var distRows=[
-    {lbl:'ТО',key:'to',color:'var(--accent)'},{lbl:'Ремонты',key:'repair',color:'var(--red)'},
-    {lbl:'Расходники',key:'consumables',color:'var(--green)'},{lbl:'Шины',key:'tires',color:'var(--orange)'},
-    {lbl:'Прочее',key:'other',color:'var(--indigo)'},
-  ].filter(function(d){return pct(d.key)>0;}).map(function(d){return Object.assign({},d,{pct:pct(d.key),value:cats[d.key]});});
-
-  var allYearsArr=[];
-  var yearsInData={};
-  data.forEach(function(i){try{yearsInData[parseCustomDate(i.date).getFullYear()]=1;}catch(e){}});
-  Object.keys(yearsInData).map(Number).sort().forEach(function(y){
-    var yD=data.filter(function(i){try{return parseCustomDate(i.date).getFullYear()===y;}catch(e){return false;}});
-    var yT=yD.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
-    allYearsArr.push({year:y,total:yT,count:yD.length,avg:yD.length?yT/yD.length:0});
-  });
-
-  // Прогноз на текущий год
-  var forecastHTML='';
-  var curYD=data.filter(function(i){try{return parseCustomDate(i.date).getFullYear()===curYear;}catch(e){return false;}});
-  var curYTotal=curYD.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
-  if(curMonth<12&&curYTotal>0){
-    var projected=Math.round((curYTotal/curMonth)*12);
-    var remaining=Math.round(projected-curYTotal);
-    var pctDone=Math.round((curMonth/12)*100);
-    forecastHTML='<div class="tco-insight" style="margin-top:10px">'+
-      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'+
-      '<span>Прогноз на '+curYear+' год — около <b>'+projected.toLocaleString('ru')+' '+ccy+'</b>. '+
-      'Потрачено '+Math.round(curYTotal).toLocaleString('ru')+' '+ccy+' ('+pctDone+'% года прошло). '+
-      'Ещё ~<b>'+remaining.toLocaleString('ru')+' '+ccy+'</b>.</span></div>';
-  }
-
-  var fmt=function(v){return Math.round(v).toLocaleString('ru');};
-  var periodLabel=yearSel==='all'?'за всё время':'за '+yearSel+' год';
-
-  var html=
-    '<div class="stat-cards-row">'+
-      '<div class="stat-card-ios"><div class="sc-label">'+periodLabel+'</div><div class="sc-value">'+fmt(total)+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">'+count+' визитов</div></div>'+
-      '<div class="stat-card-ios"><div class="sc-label">Средний чек</div><div class="sc-value">'+fmt(avgCost)+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">за визит</div></div>'+
-    '</div>'+
-    '<div class="stat-cards-row">'+
-      '<div class="stat-card-ios"><div class="sc-label">В месяц</div><div class="sc-value">'+fmt(perMonth)+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">среднее</div></div>'+
-      '<div class="stat-card-ios"><div class="sc-label">Тренд расходов</div><div class="sc-value" style="font-size:18px">'+trendSumHTML+'</div><div class="sc-sub">'+trendVisHTML+' визитов</div></div>'+
-    '</div>'+
-    '<div class="stat-cards-row">'+
-      '<div class="stat-card-ios"><div class="sc-label">Последний визит</div><div class="sc-value" style="font-size:18px">'+lastVisit+'</div><div class="sc-sub">'+mostExpStr+'</div></div>'+
-      '<div class="stat-card-ios"><div class="sc-label">Активный месяц</div>'+
-        (busyMonth?'<div class="sc-value" style="font-size:15px;letter-spacing:-0.3px">'+busyMonth[0]+'</div><div class="sc-sub">'+busyMonth[1]+' визитов</div>':'<div class="sc-value">—</div><div class="sc-sub"> </div>')+
-      '</div>'+
-    '</div>'+
-    (avgGap?'<div class="stat-cards-row">'+
-      '<div class="stat-card-ios"><div class="sc-label">Пробег между визитами</div><div class="sc-value">'+avgGap.toLocaleString('ru')+'<span class="u"> км</span></div><div class="sc-sub">среднее</div></div>'+
-      '<div class="stat-card-ios"><div class="sc-label">Чаще всего</div><div class="sc-value" style="font-size:15px">'+_getMostCommonType(filtered)+'</div><div class="sc-sub">тип работ</div></div>'+
-    '</div>':'')+
-    '<div class="slbl" style="margin-top:4px">Расходы по месяцам</div>'+
-    '<div class="group" style="padding:14px 12px 10px">'+_buildSvcBarChart(filtered,yearSel,ccy)+'</div>'+
-    (distRows.length?'<div class="slbl">Распределение расходов</div><div class="group" style="padding:16px">'+_buildSvcDonut(distRows,catTotal,ccy)+'</div>':'')+
-    (allYearsArr.length>1?'<div class="slbl">Год к году</div><div class="group" style="padding:0">'+_buildYearCompare(allYearsArr,ccy)+'</div>':'')+
-    forecastHTML;
-
-  var el=document.getElementById('svcStatsArea');
-  if(el){el.innerHTML=html; _initBarChartClicks();}
-}
-
-function _getMostCommonType(data) {
-  var c={};
-  data.forEach(function(i){var t=(i.type||'другое').toLowerCase().trim();c[t]=(c[t]||0)+1;});
-  var top=Object.entries(c).sort(function(a,b){return b[1]-a[1];})[0];
-  return top?top[0].toUpperCase():'—';
-}
-
-// HTML-столбчатый график с тултипами
-function _buildSvcBarChart(data, yearSel, ccy) {
-  if(!data.length) return '<div class="empty-state" style="padding:20px 0">Нет данных</div>';
-
-  var monthly={};
-  data.forEach(function(i){
-    try{
-      var d=parseCustomDate(i.date);
-      var key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
-      var lbl=d.toLocaleDateString('ru-RU',{month:'short'}).replace('.','');
-      var fullLbl=d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(' г.','');
-      if(!monthly[key]) monthly[key]={lbl:lbl,fullLbl:fullLbl,total:0,count:0,year:d.getFullYear(),month:d.getMonth()+1};
-      monthly[key].total+=parseFloat(i.total)||0;
-      monthly[key].count++;
-    }catch(e){}
-  });
-
-  var keys=Object.keys(monthly).sort();
-  if(yearSel==='all'&&keys.length>18) keys=keys.slice(-18);
-  if(!keys.length) return '<div class="empty-state" style="padding:20px 0">Нет данных</div>';
-
-  var vals=keys.map(function(k){return monthly[k].total;});
-  var maxVal=Math.max.apply(null,vals)||1;
-  var n=keys.length;
-  var curYear=new Date().getFullYear(), curMonth=new Date().getMonth()+1;
-
-  var CHART_H=100, BAR_W=Math.max(20,Math.min(40,Math.floor(300/n)-4));
-  var GAP=Math.max(4,Math.floor(BAR_W*0.25));
-
-  var barsHTML='';
-  keys.forEach(function(k,i){
-    var v=monthly[k].total;
-    var bh=Math.max(4,Math.round((v/maxVal)*CHART_H));
-    var isCur=(monthly[k].year===curYear&&monthly[k].month===curMonth);
-    var isMax=(v===maxVal);
-    var bg=isCur?'var(--green)':(isMax?'var(--accent)':'var(--accent-bg)');
-    var hoverBg=isCur?'#25a244':(isMax?'#0060d0':'var(--indigo)');
-    var showLbl=(n<=12)||(i%2===0);
-
-    // Цена над столбцом — всегда
-    var topLabelColor=isCur?'var(--green)':(isMax?'var(--accent)':'var(--text2)');
-    var topLabel='<div style="position:absolute;bottom:'+(bh+5)+'px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:9px;font-weight:600;color:'+topLabelColor+'">'+Math.round(v).toLocaleString('ru')+'</div>';
-
-    barsHTML+=
-      '<div class="svc-bar-col"'+
-        ' data-month="'+monthly[k].fullLbl+'"'+
-        ' data-total="'+Math.round(v).toLocaleString('ru')+'"'+
-        ' data-count="'+monthly[k].count+'"'+
-        ' data-ccy="'+ccy+'"'+
-        ' style="position:relative;display:inline-flex;flex-direction:column;align-items:center;width:'+BAR_W+'px;margin:0 '+(GAP/2)+'px;height:'+(CHART_H+20)+'px;vertical-align:bottom;cursor:pointer">'+
-        topLabel+
-        '<div class="svc-bar-inner" data-bg="'+bg+'" data-hover="'+hoverBg+'"'+
-          ' style="position:absolute;bottom:20px;width:100%;height:'+bh+'px;background:'+bg+';border-radius:4px 4px 2px 2px;transition:background 0.15s,transform 0.1s"></div>'+
-        (showLbl?'<div style="position:absolute;bottom:2px;width:140%;text-align:center;font-size:9px;color:var(--text2);left:50%;transform:translateX(-50%)">'+monthly[k].lbl+'</div>':'')+
-      '</div>';
-  });
-
-  return '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch">'+
-    '<div id="svcBarWrap" style="display:flex;align-items:flex-end;padding:8px 4px 0;min-width:'+((BAR_W+GAP)*n+GAP)+'px">'+
-      barsHTML+
-    '</div>'+
-    '<div id="svcBarTip" style="display:none;position:fixed;background:var(--grouped);border:0.5px solid var(--sep);border-radius:10px;padding:9px 13px;font-size:13px;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:500;min-width:140px;"></div>'+
-  '</div>';
-}
-
-// Touch/hover тултипы для столбчатого графика
-function _initBarChartClicks() {
-  var cols=document.querySelectorAll('.svc-bar-col');
-  var tip=document.getElementById('svcBarTip');
-  if(!tip||!cols.length) return;
-
-  function showTip(col,x,y){
-    tip.innerHTML=
-      '<div style="font-weight:600;color:var(--text);margin-bottom:4px">'+col.dataset.month+'</div>'+
-      '<div style="color:var(--text2)">Потрачено: <b style="color:var(--text)">'+col.dataset.total+' '+col.dataset.ccy+'</b></div>'+
-      '<div style="color:var(--text2)">Визитов: <b style="color:var(--text)">'+col.dataset.count+'</b></div>';
-    tip.style.display='block';
-    var tw=tip.offsetWidth||150, vw=window.innerWidth;
-    tip.style.left=Math.min(x+12,vw-tw-12)+'px';
-    tip.style.top=(y-90)+'px';
-    var bar=col.querySelector('.svc-bar-inner');
-    if(bar){bar.style.background=bar.dataset.hover;bar.style.transform='scaleY(1.04)';}
-  }
-  function hideTip(col){
-    tip.style.display='none';
-    if(col){var bar=col.querySelector('.svc-bar-inner');if(bar){bar.style.background=bar.dataset.bg;bar.style.transform='';}}
-  }
-
-  cols.forEach(function(col){
-    col.addEventListener('touchstart',function(e){
-      e.preventDefault();var touch=e.touches[0];showTip(col,touch.clientX,touch.clientY);
-    },{passive:false});
-    col.addEventListener('touchend',function(){setTimeout(function(){hideTip(col);},1800);});
-    col.addEventListener('mouseenter',function(e){showTip(col,e.clientX,e.clientY);});
-    col.addEventListener('mousemove',function(e){
-      if(tip.style.display!=='none'){
-        var tw=tip.offsetWidth||150;
-        tip.style.left=Math.min(e.clientX+12,window.innerWidth-tw-12)+'px';
-        tip.style.top=(e.clientY-90)+'px';
-      }
+  document.querySelectorAll('#svcHistTypes span').forEach(function(el) {
+    el.addEventListener('click', function() {
+      window._activeSvcCat = el.dataset.scat;
+      window._svcHistShown = 20;
+      document.querySelectorAll('#svcHistTypes span').forEach(function(x){ x.classList.toggle('active', x === el); });
+      _applySvcFilters();
     });
-    col.addEventListener('mouseleave',function(){hideTip(col);});
   });
-  document.addEventListener('click',function(e){if(!e.target.closest('.svc-bar-col'))hideTip(null);});
-}
-
-function _buildSvcDonut(distRows, total, ccy) {
-  var OX=75,OY=75,OR=58,IR=36,GAP=2.8;
-  var toRad=function(d){return d*Math.PI/180;};
-  function arc(s,e){var sa=s+GAP/2,ea=e-GAP/2;var x1=OX+OR*Math.cos(toRad(sa)),y1=OY+OR*Math.sin(toRad(sa));var x2=OX+OR*Math.cos(toRad(ea)),y2=OY+OR*Math.sin(toRad(ea));var x3=OX+IR*Math.cos(toRad(ea)),y3=OY+IR*Math.sin(toRad(ea));var x4=OX+IR*Math.cos(toRad(sa)),y4=OY+IR*Math.sin(toRad(sa));var lg=(ea-sa)>180?1:0;return 'M'+x1+' '+y1+' A'+OR+' '+OR+' 0 '+lg+' 1 '+x2+' '+y2+' L'+x3+' '+y3+' A'+IR+' '+IR+' 0 '+lg+' 0 '+x4+' '+y4+' Z';}
-  var segs='',angle=-90;
-  distRows.forEach(function(d){var sw=d.pct*3.6;segs+='<path d="'+arc(angle,angle+sw)+'" fill="'+d.color+'" opacity="0.9"/>';angle+=sw;});
-  var top=distRows[0];
-  var centre='<text x="'+OX+'" y="'+(OY-6)+'" text-anchor="middle" font-size="15" font-weight="700" fill="var(--text)" font-family="-apple-system">'+top.pct+'%</text><text x="'+OX+'" y="'+(OY+12)+'" text-anchor="middle" font-size="10" fill="var(--text2)" font-family="-apple-system">'+top.lbl+'</text>';
-  var rows='';
-  distRows.forEach(function(d,i){rows+='<div style="display:flex;align-items:center;gap:8px;'+(i<distRows.length-1?'margin-bottom:9px;':'')+'"><div style="width:9px;height:9px;border-radius:3px;flex-shrink:0;background:'+d.color+'"></div><span style="font-size:13px;color:var(--text);flex:1">'+d.lbl+'</span><span style="font-size:12px;color:var(--text2);margin-right:6px">'+Math.round(d.value).toLocaleString('ru')+' '+ccy+'</span><span style="font-size:13px;font-weight:600;color:'+d.color+';min-width:32px;text-align:right">'+d.pct+'%</span></div>';});
-  return '<div style="display:flex;align-items:center;gap:16px"><svg width="150" height="150" viewBox="0 0 150 150" style="flex-shrink:0">'+segs+centre+'</svg><div style="flex:1">'+rows+'</div></div>';
-}
-
-function _buildYearCompare(yearsArr, ccy) {
-  var maxT=Math.max.apply(null,yearsArr.map(function(y){return y.total;}))||1;
-  var html='';
-  yearsArr.slice().reverse().forEach(function(y){
-    var bw=Math.round((y.total/maxT)*100);
-    html+='<div style="display:flex;align-items:center;padding:11px 16px;gap:12px;border-bottom:0.5px solid var(--sep)">'+
-      '<div style="font-size:15px;font-weight:600;color:var(--text);min-width:42px">'+y.year+'</div>'+
-      '<div style="flex:1"><div style="height:5px;background:var(--bg2);border-radius:3px;overflow:hidden"><div style="height:100%;width:'+bw+'%;background:var(--indigo);border-radius:3px"></div></div>'+
-      '<div style="display:flex;justify-content:space-between;margin-top:4px"><span style="font-size:11px;color:var(--text2)">'+y.count+' визит.</span><span style="font-size:11px;color:var(--text2)">ср. '+Math.round(y.avg).toLocaleString('ru')+' '+ccy+'</span></div></div>'+
-      '<div style="font-size:15px;font-weight:600;color:var(--text);min-width:80px;text-align:right">'+Math.round(y.total).toLocaleString('ru')+' '+ccy+'</div></div>';
-  });
-  return html;
-}
-
-function buildTimelineHTML(list) {
-  if(!list.length) return '<div class="empty-state" style="padding:24px 0;text-align:center;color:var(--text2);font-size:14px">Ничего не найдено</div>';
-  var grp=groupByMonth(list),html='';
-  Object.keys(grp).forEach(function(month){
-    html+='<div class="month-header">'+(month.charAt(0)+month.slice(1).toLowerCase())+'</div><div class="group" style="padding:0 16px">';
-    grp[month].forEach(function(s){var ic=getServiceIconSVG(s.type);var kmN=parseFloat(String(s.mileage||'').replace(/[^0-9.]/g,''));var kmTxt=kmN>0?Math.round(kmN).toLocaleString('ru')+' км':'—';html+='<div class="tl-row"><div class="tl-icon '+ic.cls+'">'+ic.svg+'</div><div class="tl-body"><div class="tl-title">'+(s.description||s.type||'Обслуживание')+'</div><div class="tl-meta">'+(s.date||'—')+' · '+kmTxt+' · '+(s.type||'')+'</div></div><div class="tl-price">'+(s.total?Math.round(parseFloat(s.total)||0).toLocaleString('ru')+' '+(window._svcCcy||'zł'):'—')+'</div></div>';});
-    html+='</div>';
-  });
-  return html;
-}
-
-function _applyHistoryFilters() {
-  var q = ((document.getElementById('historySearch') || {}).value || '').trim().toLowerCase();
-  var clearBtn = document.getElementById('historySearchClear');
-  if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
-  var list = (window._fuelSorted || []).slice();
-  var type = window._fuelHistType || 'all';
-  if (type === 'gas') list = list.filter(_fIsGas);
-  if (type === 'petrol') list = list.filter(_fIsPetrol);
-  if (q) list = list.filter(function(e){
-    return (e.date || '').includes(q) || (e.fuelType || '').toLowerCase().includes(q) || (e.comment || '').toLowerCase().includes(q);
-  });
-  var shown = window._fuelHistShown || 20;
-  var el = document.getElementById('historyList');
-  if (el) el.innerHTML = list.length ? buildFillRowsFlat(list.slice(0, shown))
-    : '<div class="fuel-empty">Нет заправок за выбранный период</div>';
-  var more = document.getElementById('fuelHistMore');
-  if (more) {
-    more.innerHTML = list.length > shown
-      ? '<button class="fuel-more-btn" id="fuelMoreBtn">Показать ещё</button>' : '';
-    var btn = document.getElementById('fuelMoreBtn');
-    if (btn) btn.addEventListener('click', function() {
-      window._fuelHistShown = shown + 20;
-      _applyHistoryFilters();
-    });
-  }
+  _applySvcFilters();
 }
 
 function _applySvcFilters() {
-  var q=(document.getElementById('svcSearch')?.value||'').trim().toLowerCase();
-  var clearBtn=document.getElementById('svcSearchClear');if(clearBtn) clearBtn.style.display=q?'block':'none';
-  var data=window._svcData||[],list=[...data];
-  var yearSel=window._activeSvcYear||'all';
-  if(yearSel!=='all') list=list.filter(function(s){try{return parseCustomDate(s.date).getFullYear()===parseInt(yearSel);}catch(e){return false;}});
-  var cat=window._activeSvcCat||'all';
-  if(cat!=='all') list=list.filter(function(s){return (s.type||'').toLowerCase().includes(cat);});
-  if(q) list=list.filter(function(s){return (s.description||'').toLowerCase().includes(q)||(s.type||'').toLowerCase().includes(q);});
-  var el=document.getElementById('svcTimeline');if(el) el.innerHTML=buildTimelineHTML(list);
+  var q = ((document.getElementById('svcSearch') || {}).value || '').trim().toLowerCase();
+  var clearBtn = document.getElementById('svcSearchClear');
+  if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
+  if (window._svcSearchQ !== q) { window._svcSearchQ = q; window._svcHistShown = 20; }
+  var data = window._svcData || [], list = data.slice();
+  var year = window._activeSvcYear || 'all';
+  if (year !== 'all') list = list.filter(function(s){ return parseCustomDate(s.date).getFullYear() === parseInt(year); });
+  var cat = window._activeSvcCat || 'all';
+  if (cat !== 'all') list = list.filter(function(s){ return _svcCatKey(s.type) === cat; });
+  if (q) list = list.filter(function(s) {
+    return (s.description || '').toLowerCase().includes(q) ||
+           (s.type || '').toLowerCase().includes(q) ||
+           (s.date || '').includes(q);
+  });
+  list.sort(function(a,b){ return parseCustomDate(b.date) - parseCustomDate(a.date); });
+  var shown = window._svcHistShown || 20;
+  var ccy = window._svcCcy || 'zł';
+  var MON = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  var curYear = new Date().getFullYear();
+  var rows = list.slice(0, shown).map(function(s) {
+    var c = _svcCat(_svcCatKey(s.type));
+    var d = parseCustomDate(s.date);
+    var dateLbl = isNaN(d.getTime()) ? (s.date || '—')
+      : d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== curYear ? ' ' + d.getFullYear() : '');
+    var kmN = parseFloat(String(s.mileage || '').replace(/\s/g, ''));
+    var meta = [dateLbl];
+    if (kmN > 0) meta.push(_fFmt(Math.round(kmN)) + ' км');
+    meta.push(c.lbl);
+    var sum = parseFloat(s.total);
+    return '<div class="fuel-hist-row">' +
+      '<span class="fuel-hist-ico" style="color:' + c.color + '">' +
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' + c.path + '</svg></span>' +
+      '<span class="fuel-hist-body"><span class="fuel-hist-date svc-hist-title">' + _svcEsc(_svcShortTitle(s)) + '</span>' +
+      '<span class="fuel-hist-meta">' + _svcEsc(meta.join(' · ')) + '</span></span>' +
+      '<b class="svc-hist-sum">' + (sum > 0 ? _fFmt(sum, 2) + ' ' + ccy : '—') + '</b>' +
+    '</div>';
+  }).join('');
+  var el = document.getElementById('svcTimeline');
+  if (el) el.innerHTML = rows || '<div class="fuel-empty">Нет записей за выбранный период</div>';
+  var more = document.getElementById('svcHistMore');
+  if (more) {
+    more.innerHTML = list.length > shown
+      ? '<button class="fuel-more-btn" id="svcMoreBtn">Показать ещё</button>' : '';
+    var btn = document.getElementById('svcMoreBtn');
+    if (btn) btn.addEventListener('click', function() {
+      window._svcHistShown = shown + 20;
+      _applySvcFilters();
+    });
+  }
 }
 
 
