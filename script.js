@@ -1045,6 +1045,7 @@ function renderFuel(data) {
     consTrendHTML = `<span style="color:#8a8a93">Расход ${curMonthCons.toFixed(1)} л/100 в этом мес.</span>`;
   }
 
+  if (DOM.headerSub) DOM.headerSub.textContent = totalFills + ' заправок';
   DOM.pageContent.innerHTML = `
     <div class="anim">
 
@@ -1052,10 +1053,17 @@ function renderFuel(data) {
       <div class="hero orange">
         <div class="hero-lbl">Всего на топливо</div>
         <div class="hero-val">${Math.round(totalFuelCost).toLocaleString('ru')} <span class="hero-unit">zł</span></div>
-        <div class="hero-sub">${totalFills} заправок · ${consTrendHTML || 'за весь период'}</div>
+        <div class="hero-sub">газ ${Math.round(gasData.reduce((s,e)=>s+(parseFloat(e.totalCost)||0),0)).toLocaleString('ru')} zł · бензин ${Math.round(petrolData.reduce((s,e)=>s+(parseFloat(e.totalCost)||0),0)).toLocaleString('ru')} zł</div>
+        ${consTrendHTML ? '<div class="hero-sub">'+consTrendHTML+'</div>' : ''}
         <div class="hero-icon">
           <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M17 12h1a2 2 0 0 1 2 2v1a2 2 0 0 0 4 0V9l-3-3"/><path d="M3 22h18"/><path d="M7 14h4"/><path d="M7 10h4"/></svg>
         </div>
+      </div>
+
+      <div class="mini-grid mini-grid-3">
+        <div class="mini"><div class="mini-val">${avgGas}<span class="u"> л/100</span></div><div class="mini-sub">газ, среднее</div></div>
+        <div class="mini"><div class="mini-val">${costPerKmGas}<span class="u"> zł</span></div><div class="mini-sub">за 1 км</div></div>
+        <div class="mini"><div class="mini-val">${avgGasPrice ? avgGasPrice.toFixed(2) : '—'}<span class="u"> zł</span></div><div class="mini-sub">газ за литр</div></div>
       </div>
 
       <!-- ② ROW 1: Пробег за неделю + Топливо за неделю -->
@@ -1629,12 +1637,12 @@ function _buildFuelMileageChart(rawData, yearSel) {
     var isMax  = (v === maxVal && v > 0);
     var isEmpty = v === 0;
 
-    var bg  = isEmpty ? 'var(--bg2)' : isCur ? 'var(--green)' : isMax ? 'var(--accent)' : 'var(--accent-bg)';
-    var hov = isEmpty ? 'var(--bg2)' : isCur ? '#25a244'      : isMax ? '#0060d0'       : 'var(--indigo)';
+    var bg  = isEmpty ? 'var(--bg2)' : isCur ? '#ff9500' : '#ffd9a0';
+    var hov = isEmpty ? 'var(--bg2)' : isCur ? '#e68600' : '#ff9500';
 
     var insideLabel = '';
     if (v > 0 && bh >= 20) {
-      var txtClr = (isCur || isMax) ? '#fff' : 'var(--text2)';
+      var txtClr = isCur ? '#fff' : '#9a6a1f';
       var lblBottom = 20 + bh - 16;
       insideLabel = '<div style="position:absolute;bottom:'+lblBottom+'px;left:0;right:0;text-align:center;font-size:9px;font-weight:700;color:'+txtClr+';pointer-events:none;line-height:1">'+Math.round(v).toLocaleString('ru')+'</div>';
     }
@@ -1651,7 +1659,7 @@ function _buildFuelMileageChart(rawData, yearSel) {
         '<div class="fuel-mile-inner" data-bg="'+bg+'" data-hover="'+hov+'"'+
           ' style="position:absolute;bottom:20px;width:100%;height:'+bh+'px;background:'+bg+';border-radius:4px 4px 2px 2px;transition:background .15s,transform .1s"></div>'+
         insideLabel+
-        (showMonLbl ? '<div style="position:absolute;bottom:3px;font-size:9px;color:'+(isCur?'var(--green)':'var(--text2)')+';font-weight:'+(isCur?700:400)+'">'+monthly[k].lbl+'</div>' : '')+
+        (showMonLbl ? '<div style="position:absolute;bottom:3px;font-size:9px;color:'+(isCur?'#ff9500':'var(--text2)')+';font-weight:'+(isCur?700:400)+'">'+monthly[k].lbl+'</div>' : '')+
       '</div>';
   });
 

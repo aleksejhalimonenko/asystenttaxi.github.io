@@ -1506,3 +1506,10 @@ html, body { background: #f2f2f7; color: var(--text); }
 .tco-insight { background: rgba(10,132,255,0.07); color: #6e6e76; border: none; }
 .doc-thumb-wrap, .doc-thumb-err { background: #eef0f5; }
 .month-header { color: #111; }
+
+/* Топливо по прототипу */
+.ios-seg { background: rgba(120,120,128,.12); }
+.mini-grid-3 { grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.mini-grid-3 .mini { text-align: center; padding: 12px 6px; }
+.mini-grid-3 .mini-val { font-size: 17px; }
+.fill-cost { font-weight: 700; color: #111; }
