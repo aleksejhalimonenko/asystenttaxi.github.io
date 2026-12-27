@@ -376,10 +376,13 @@ function renderHome(data) {
     return {val:String(raw), unit:' дн.', overdue:false};
   };
 
-  const oilKm  = data.nextOilChange;
-  const diagKm = data.nextDiagnostic;
-  const insur  = data.insuranceEnds;
-  const gboKm  = data.gasServiceDue;
+  // Шаг 2 GAS: числовые двойники, старые поля — запасной вариант
+  const pickNum = function(num, old) { return (num !== null && num !== undefined) ? num : old; };
+  const oilKm  = pickNum(data.nextOilChangeKm, data.nextOilChange);
+  const diagKm = pickNum(data.nextDiagnosticKm, data.nextDiagnostic);
+  const insur  = pickNum(data.insuranceDaysLeft, data.insuranceEnds);
+  const gboKm  = pickNum(data.gasServiceDueKm, data.gasServiceDue);
+  const kppKm  = pickNum(data.nextGearboxOilChangeKm, data.nextGearboxOilChange);
 
   const layout = getHomeLayout();
 
@@ -388,7 +391,7 @@ function renderHome(data) {
   const _diag = normalizeRem(diagKm);
   const _insur = normalizeRemDays(insur);
   const _gbo  = normalizeRem(gboKm);
-  const _kpp  = normalizeRem(data.nextGearboxOilChange);
+  const _kpp  = normalizeRem(kppKm);
 
   const REM = {
     oil:   {val: _oil.val,  unit: _oil.unit,  overdue: _oil.overdue,  name:'Масло двигателя', iconBg:'var(--orange-bg)', iconClr:'var(--orange)',       cls: _oil.overdue  ? 'red' : urgency(oilKm),
@@ -399,15 +402,15 @@ function renderHome(data) {
       svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'},
     gbo:   {val: _gbo.val,  unit: _gbo.unit,  overdue: _gbo.overdue,  name:'Обслуживание газа', iconBg:'var(--accent-bg)', iconClr:'var(--accent)',         cls: _gbo.overdue  ? 'red' : urgency(gboKm),
       svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 11h1a2 2 0 0 1 2 2v3a1.5 1.5 0 0 0 3 0v-7l-3-3"/><path d="M4 20v-14a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14"/><path d="M3 20l12 0"/><path d="M18 7v1a1 1 0 0 0 1 1h1"/><path d="M4 11l10 0"/></svg>'},
-    kpp:   {val: _kpp.val,  unit: _kpp.unit,  overdue: _kpp.overdue,  name:'Масло КПП', iconBg:'var(--red-bg)', iconClr:'var(--red)',         cls: _kpp.overdue  ? 'red' : urgency(data.nextGearboxOilChange),
+    kpp:   {val: _kpp.val,  unit: _kpp.unit,  overdue: _kpp.overdue,  name:'Масло КПП', iconBg:'var(--red-bg)', iconClr:'var(--red)',         cls: _kpp.overdue  ? 'red' : urgency(kppKm),
       svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>'},
   };
 
   // ── Mini-card map ──────────────────────────────────
   const MINI = {
-    to:        '<div class="mini"><div class="mini-lbl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> До ТО</div><div class="mini-val">'+(data.nextDiagnostic||'—')+'<span class="u"> км</span></div><div class="mini-sub">следующая диагностика</div></div>',
+    to:        '<div class="mini"><div class="mini-lbl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> До ТО</div><div class="mini-val">'+(_diag.overdue ? 'Просрочено' : (diagKm !== null && diagKm !== undefined && diagKm !== '' ? Number(diagKm).toLocaleString('ru') : '—'))+(_diag.overdue ? '' : '<span class="u"> км</span>')+'</div><div class="mini-sub">следующая диагностика</div></div>',
     fuel_week: '<div class="mini"><div class="mini-lbl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--orange)" stroke-width="2.5" stroke-linecap="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg> Топливо / нед.</div><div class="mini-val">'+(data.weeklyFuelCost||'—')+'<span class="u"> zł</span></div><div class="mini-sub">'+(data.weeklyFuelPeriod||'текущая неделя')+'</div></div>',
-    total:     '<div class="mini"><div class="mini-lbl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 1 0 0 7h5a3.5 3.5 0 1 1 0 7H6"/></svg> Всего расходов</div><div class="mini-val">'+(data.totalCost!==undefined?String(data.totalCost).replace(/\s*zł\s*$/i,''):'—')+'<span class="u"> zł</span></div><div class="mini-sub">за всё время</div></div>',
+    total:     '<div class="mini"><div class="mini-lbl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 1 0 0 7h5a3.5 3.5 0 1 1 0 7H6"/></svg> Всего расходов</div><div class="mini-val">'+(data.totalCostNum!==null&&data.totalCostNum!==undefined?Number(data.totalCostNum).toFixed(2).replace('.',','):(data.totalCost!==undefined?String(data.totalCost).replace(/\s*zł\s*$/i,''):'—'))+'<span class="u"> zł</span></div><div class="mini-sub">за всё время</div></div>',
     last_fuel: '<div class="mini" onclick="location.href=\'?page=fuel\'" style="cursor:pointer"><div class="mini-lbl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--orange)" stroke-width="2.5" stroke-linecap="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg> Последняя заправка</div><div class="mini-val" id="homeLastFuelVal">—</div><div class="mini-sub" id="homeLastFuelSub">загрузка…</div></div>',
   };
 
@@ -1947,11 +1950,11 @@ function renderService(data) {
   var home = {};
   try { var hc = readCache('home'); home = (hc && hc.data) ? hc.data : {}; } catch(e) {}
   var dlDefs = [
-    {name:'Масло КПП', raw:home.nextGearboxOilChange, unit:'км', clr:'#ff3b30', path:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'},
-    {name:'Диагностика', raw:home.nextDiagnostic, unit:'км', clr:'#ff3b30', path:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'},
-    {name:'Масло двигателя', raw:home.nextOilChange, unit:'км', clr:'#ff9500', path:'<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>', warnBelow:2000},
-    {name:'Обслуживание газа', raw:home.gasServiceDue, unit:'км', clr:'#0a84ff', path:'<path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M3 22h18"/>'},
-    {name:'Страховка', raw:home.insuranceEnds, unit:'days', clr:'#30d158', path:'<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/>'}
+    {name:'Масло КПП', raw:(home.nextGearboxOilChangeKm!==null&&home.nextGearboxOilChangeKm!==undefined?home.nextGearboxOilChangeKm:home.nextGearboxOilChange), unit:'км', clr:'#ff3b30', path:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'},
+    {name:'Диагностика', raw:(home.nextDiagnosticKm!==null&&home.nextDiagnosticKm!==undefined?home.nextDiagnosticKm:home.nextDiagnostic), unit:'км', clr:'#ff3b30', path:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'},
+    {name:'Масло двигателя', raw:(home.nextOilChangeKm!==null&&home.nextOilChangeKm!==undefined?home.nextOilChangeKm:home.nextOilChange), unit:'км', clr:'#ff9500', path:'<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>', warnBelow:2000},
+    {name:'Обслуживание газа', raw:(home.gasServiceDueKm!==null&&home.gasServiceDueKm!==undefined?home.gasServiceDueKm:home.gasServiceDue), unit:'км', clr:'#0a84ff', path:'<path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M3 22h18"/>'},
+    {name:'Страховка', raw:(home.insuranceDaysLeft!==null&&home.insuranceDaysLeft!==undefined?home.insuranceDaysLeft:home.insuranceEnds), unit:'days', clr:'#30d158', path:'<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/>'}
   ];
   var dlRows = dlDefs.map(function(d, idx) {
     if (d.raw === undefined || d.raw === null || d.raw === '') return null;
