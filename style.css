@@ -1679,3 +1679,11 @@ html, body { background: #f2f2f7; color: var(--text); }
 .cushion-row b { white-space:nowrap; }
 .cushion-dot { display:inline-block; width:8px; height:8px; border-radius:3px; margin-right:8px; }
 .cushion-note { font-size:12px; color:#8a8a93; line-height:1.55; margin-top:12px; }
+
+/* Аудит 27.12: цели тапа не меньше 36–40px */
+.cushion-arrow { width:40px; height:40px; }
+.fuel-weeks-close { min-width:40px; min-height:40px; padding:8px; }
+.fuel-hist-types span { display:inline-flex; align-items:center; min-height:36px; padding:4px 6px; }
+.svc-form-chips .chip { min-height:38px; padding:8px 14px; }
+.cs-copy-btn { min-width:40px; min-height:40px; }
+.ios-seg-btn { min-height:36px; display:flex; align-items:center; justify-content:center; }
