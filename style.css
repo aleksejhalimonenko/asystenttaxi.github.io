@@ -1513,3 +1513,8 @@ html, body { background: #f2f2f7; color: var(--text); }
 .mini-grid-3 .mini { text-align: center; padding: 12px 6px; }
 .mini-grid-3 .mini-val { font-size: 17px; }
 .fill-cost { font-weight: 700; color: #111; }
+
+/* Сервис по прототипу */
+#svcCatChips .chip.active, #svcYearChips .chip.active { background:#111; color:#fff; border-color:transparent; }
+.tl-price { font-weight:700; color:#111; }
+.tl-meta { color:#8a8a93; }

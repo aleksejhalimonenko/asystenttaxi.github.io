@@ -22,7 +22,7 @@ const DOM = {
 const TITLE_MAP = {
   home:       'Главная',
   fuel:       'Топливо',
-  service:    'Обслуживание',
+  service:    'Сервис',
   addfuel:    'Добавить запись',
   addservice: 'Добавить сервис',
   settings:   'Настройки',
@@ -2447,6 +2447,23 @@ function renderService(data) {
   var catChips=svcCats.map(function(c){return '<div class="chip'+(window._activeSvcCat===c.key?' active':'')+'" data-cat="'+c.key+'">'+c.lbl+'</div>';}).join('');
 
   var totalAll=data.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
+  if (DOM.headerSub) DOM.headerSub.textContent = data.length + ' записей · ' + Math.round(totalAll).toLocaleString('ru') + ' ' + ccy;
+  var _home={}; try{var _hc=readCache('home'); _home=(_hc&&_hc.data)?_hc.data:{};}catch(e){}
+  function _dl(name, raw, unit, clr, path){
+    if(raw===undefined||raw===null||raw==='') return '';
+    var n=parseFloat(String(raw).replace(/\s/g,''));
+    var over=isNaN(n)||n<0||String(raw).toLowerCase().includes('просроч');
+    var val=over?'<span style="color:var(--red);font-weight:600">Просрочено</span>':'<span style="color:#8a8a93">'+Math.round(n).toLocaleString('ru')+' '+unit+'</span>';
+    return '<div class="row"><div class="rem-row-icon" style="color:'+(over?'var(--red)':clr)+'"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'+path+'</svg></div><div class="row-body"><div class="row-title">'+name+'</div></div><div class="row-right">'+val+'</div></div>';
+  }
+  var deadlinesHTML='';
+  var _rows=
+    _dl('Масло двигателя',_home.nextOilChange,'км','#ff9500','<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>')+
+    _dl('Обслуживание газа',_home.gasServiceDue,'км','#0a84ff','<path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M3 22h18"/>')+
+    _dl('Страховка',_home.insuranceEnds,'дней','#30d158','<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/>')+
+    _dl('Масло КПП',_home.nextGearboxOilChange,'км','#ff3b30','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>')+
+    _dl('Диагностика',_home.nextDiagnostic,'км','#ff3b30','<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>');
+  if(_rows) deadlinesHTML='<div class="slbl">Ближайшие сроки</div><div class="group">'+_rows+'</div>';
 
   DOM.pageContent.innerHTML=
     '<div class="anim">'+
@@ -2456,6 +2473,7 @@ function renderService(data) {
       '<div class="hero-sub">'+data.length+' записей за всё время</div>'+
       '<div class="hero-icon"><svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>'+
     '</div>'+
+    deadlinesHTML+
     '<div class="chips" id="svcYearChips" style="margin-bottom:4px">'+yearChips+'</div>'+
     '<div id="svcStatsArea"></div>'+
     '<div class="slbl" style="margin-top:20px">История записей</div>'+
