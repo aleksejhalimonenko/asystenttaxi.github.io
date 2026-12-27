@@ -325,20 +325,9 @@ function saveTcoLayout(l) { localStorage.setItem('tco_layout', JSON.stringify(l)
 
 function renderHome(data) {
   if (!data || typeof data !== 'object') return;
-  if (DOM.headerSub) {
-    DOM.headerSub.textContent = 'Toyota Auris';
-    var _hdr = document.getElementById('iosHeader');
-    var _top = _hdr ? _hdr.querySelector('.ios-hdr-top') : null;
-    if (_hdr && _top && DOM.headerSub.parentNode === _hdr) {
-      _hdr.insertBefore(DOM.headerSub, _top);
-      DOM.headerSub.style.paddingBottom = '2px';
-    }
-  }
-
-  if (data.endKm) {
-    DOM.kmBadge.style.display = 'flex';
-    DOM.kmBadgeVal.textContent = Number(data.endKm).toLocaleString('ru') + ' км';
-  }
+  // Шапка главной: только «Главная» и шестерёнка, без дублей названия и пробега
+  if (DOM.headerSub) DOM.headerSub.style.display = 'none';
+  if (DOM.kmBadge) DOM.kmBadge.style.display = 'none';
 
   const urgency = function(km) {
     if (!km) return 'accent';
@@ -642,7 +631,7 @@ function _populateHomeFromFuelCache() {
             const currentKm = parseFloat(withKm[withKm.length-1].mileage);
             const startKm   = parseFloat(withKm[0].mileage);
             const totalDist = isNaN(currentKm - startKm) ? '' : (Math.round(currentKm - startKm)).toLocaleString('ru') + ' км с покупки · ';
-            sub.textContent = `+${delta.toLocaleString('ru')} км/мес · ${totalDist.replace(' с покупки · ',' км владения')}`;
+            sub.textContent = `+${delta.toLocaleString('ru')} км/мес · ${totalDist.replace(' с покупки · ',' владения')}`;
           }
         }
       }
