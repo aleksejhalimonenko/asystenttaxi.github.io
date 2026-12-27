@@ -84,6 +84,13 @@ function groupByMonth(data) {
 }
 
 // SVG chevron helper
+function fillsWord(n) {
+  var a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return 'заправок';
+  if (b > 1 && b < 5) return 'заправки';
+  if (b === 1) return 'заправка';
+  return 'заправок';
+}
 const CHV = `<svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="1 1 7 7 1 13"/></svg>`;
 
 // ── UI STATE ───────────────────────────────────────────
@@ -830,7 +837,7 @@ function _drawHomeSparkline(fuelData, mode) {
   const minPt  = Math.min.apply(null, points);
   const maxPt  = Math.max.apply(null, points);
 
-  if (avgEl) avgEl.textContent = 'ср. ' + avg.toFixed(2) + ' л/100' + (mode==='petrol' && filtered.length<5 ? ' · точек мало: '+filtered.length : '');
+  if (avgEl) avgEl.textContent = 'ср. ' + avg.toFixed(2).replace('.', ',') + ' л/100' + (mode==='petrol' && filtered.length<5 ? ' · точек мало: '+filtered.length : '');
 
   const wrap = svgEl.parentElement;
   const W  = (wrap && wrap.clientWidth > 0 ? wrap.clientWidth : 280);
@@ -1058,12 +1065,12 @@ function renderFuel(data) {
       ? 'style="color:#0a84ff;background:rgba(10,132,255,.10);padding:1px 7px;border-radius:6px;font-weight:600"'
       : 'style="color:#0a84ff;background:rgba(10,132,255,.10);padding:1px 7px;border-radius:6px;font-weight:600"';
     const arrow = diff > 0 ? '↑' : '↓';
-    consTrendHTML = `<span ${cls}>${arrow} ${sign}${diff.toFixed(1)} л/100 vs прошлый мес.</span>`;
+    consTrendHTML = `<span ${cls}>${arrow} ${sign}${diff.toFixed(1).replace('.', ',')} л/100 к прошлому месяцу</span>`;
   } else if (curMonthCons) {
-    consTrendHTML = `<span style="color:#8a8a93">Расход ${curMonthCons.toFixed(1)} л/100 в этом мес.</span>`;
+    consTrendHTML = `<span style="color:#8a8a93">Расход ${curMonthCons.toFixed(1).replace('.', ',')} л/100 в этом месяце</span>`;
   }
 
-  if (DOM.headerSub) DOM.headerSub.textContent = totalFills + ' заправок';
+  if (DOM.headerSub) DOM.headerSub.textContent = totalFills + ' ' + fillsWord(totalFills);
   DOM.pageContent.innerHTML = `
     <div class="anim">
       ${_fuelSegHTML}
@@ -1082,7 +1089,7 @@ function renderFuel(data) {
       <div class="mini-grid mini-grid-3">
         <div class="mini"><div class="mini-val">${avgGas}<span class="u"> л/100</span></div><div class="mini-sub">газ, среднее</div></div>
         <div class="mini"><div class="mini-val">${costPerKmGas}<span class="u"> zł</span></div><div class="mini-sub">за 1 км</div></div>
-        <div class="mini"><div class="mini-val">${avgGasPrice ? avgGasPrice.toFixed(2) : '—'}<span class="u"> zł</span></div><div class="mini-sub">газ за литр</div></div>
+        <div class="mini"><div class="mini-val">${avgGasPrice ? avgGasPrice.toFixed(2).replace('.', ',') : '—'}<span class="u"> zł</span></div><div class="mini-sub">газ за литр</div></div>
       </div>
 
       <!-- ② ROW 1: Пробег за неделю + Топливо за неделю -->
@@ -1118,7 +1125,7 @@ function renderFuel(data) {
         <div class="mini" style="background:var(--green-bg);border:1px solid rgba(52,199,89,0.2)">
           <div class="mini-lbl" style="color:var(--green)"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg> 1 км · ГБО</div>
           <div class="mini-val" style="color:var(--green)">${costPerKmGas}<span class="u" style="color:var(--green)"> zł</span></div>
-          <div class="mini-sub">vs ${costPerKmPetrol} zł бензин</div>
+          <div class="mini-sub">бензин ${String(costPerKmPetrol).replace('.', ',')} zł/км</div>
         </div>
         <div class="mini">
           <div class="mini-lbl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--orange)" stroke-width="2.5" stroke-linecap="round"><path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M17 12h1a2 2 0 0 1 2 2v1a2 2 0 0 0 4 0V9l-3-3"/><path d="M3 22h18"/><path d="M7 14h4"/><path d="M7 10h4"/></svg> Последняя</div>
@@ -1129,7 +1136,7 @@ function renderFuel(data) {
 
       <!-- ④b ROW 4: Газ vs Бензин сводка -->
       <div class="mini" style="margin:0 0 8px">
-        <div class="mini-lbl" style="font-size:13px;font-weight:600;color:var(--text)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text2)" stroke-width="2.5" stroke-linecap="round" style="vertical-align:-1px;margin-right:4px"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Сводка · ${totalFills} заправок</div>
+        <div class="mini-lbl" style="font-size:13px;font-weight:600;color:var(--text)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text2)" stroke-width="2.5" stroke-linecap="round" style="vertical-align:-1px;margin-right:4px"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Сводка · ${totalFills} ${fillsWord(totalFills)}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
           <div style="background:var(--orange-bg);border-radius:10px;padding:10px 12px">
             <div style="font-size:11px;font-weight:600;color:var(--orange);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Газ · ${gasData.length} зап.</div>
@@ -1192,7 +1199,7 @@ function renderFuel(data) {
 
       <!-- ⑥ ГБО ЭКОНОМИЯ — карточка сравнения -->
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-        <div class="slbl" style="margin:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="vertical-align:-2px;margin-right:5px;color:var(--text2)"><line x1="18" y1="6" x2="6" y2="18"/><line x1="8" y1="6" x2="18" y2="16"/></svg>Газ vs Бензин</div>
+        <div class="slbl" style="margin:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="vertical-align:-2px;margin-right:5px;color:var(--text2)"><line x1="18" y1="6" x2="6" y2="18"/><line x1="8" y1="6" x2="18" y2="16"/></svg>Газ и бензин</div>
         <div class="chips" id="gvsbPeriodChips" style="margin:0">
           <div class="chip active" data-gvsb="1">Последняя</div>
           <div class="chip" data-gvsb="5">5 запр.</div>
@@ -1217,7 +1224,7 @@ function renderFuel(data) {
               <span style="font-size:12px;font-weight:400;color:var(--text2)">${ccy}/100км</span>
             </div>
             <div style="font-size:12px;color:var(--text2);margin-top:5px">газ ${avgGas} л/100</div>
-            ${avgPetrolExtra ? `<div style="font-size:11px;color:var(--text3);margin-top:2px">+ доп. бензин ${avgPetrolExtra.toFixed(2)} л/100</div>` : ''}
+            ${avgPetrolExtra ? `<div style="font-size:11px;color:var(--text3);margin-top:2px">+ доп. бензин ${avgPetrolExtra.toFixed(2).replace('.', ',')} л/100</div>` : ''}
           </div>
 
           <!-- Колонка: Чистый бензин -->
@@ -1229,7 +1236,7 @@ function renderFuel(data) {
               ${costPetrolPer100||'—'}
               <span style="font-size:12px;font-weight:400;color:var(--text2)">${ccy}/100км</span>
             </div>
-            <div style="font-size:12px;color:var(--text2);margin-top:5px">${avgPetrolCons?avgPetrolCons.toFixed(1):'—'} л/100</div>
+            <div style="font-size:12px;color:var(--text2);margin-top:5px">${avgPetrolCons?avgPetrolCons.toFixed(1).replace('.', ','):'—'} л/100</div>
           </div>
         </div>
 
@@ -1576,7 +1583,7 @@ function buildSVGFuelChart(rawData, months, mode) {
         dot.style.cursor = 'pointer';
         dot.addEventListener('click', () => {
           tip.style.display = 'block';
-          tip.innerHTML = `<b>${d.average.toFixed(2)} л/100</b><span style="color:var(--text2)"> доп. бензин · ${d.monthName}</span>`;
+          tip.innerHTML = `<b>${d.average.toFixed(2).replace('.', ',')} л/100</b><span style="color:var(--text2)"> доп. бензин · ${d.monthName}</span>`;
           let left = cx - 60; left = Math.max(0, Math.min(W - 130, left));
           tip.style.left = left + 'px'; tip.style.top = (cy - 70) + 'px';
           setTimeout(() => tip.style.display = 'none', 2200);
@@ -1593,7 +1600,7 @@ function buildSVGFuelChart(rawData, months, mode) {
     dot.style.cursor = 'pointer';
     dot.addEventListener('click', () => {
       tip.style.display = 'block';
-      tip.innerHTML = `<b>${d.average.toFixed(2)} л/100</b><span>${d.monthName}</span>`;
+      tip.innerHTML = `<b>${d.average.toFixed(2).replace('.', ',')} л/100</b><span>${d.monthName}</span>`;
       let left = cx - 60; left = Math.max(0, Math.min(W - 130, left));
       tip.style.left = left + 'px'; tip.style.top = (cy - 70) + 'px';
       setTimeout(() => tip.style.display = 'none', 2200);
@@ -1992,7 +1999,7 @@ function buildFillRowsFlat(data) {
             ${r.distance ? `<span class="fill-chip"><b>${r.distance}</b> км</span>` : ''}
           </div>
           <div class="fill-km">${r.mileage ? r.mileage.toLocaleString('ru') + ' км на одометре' : ''}</div>
-          ${cons ? `<span class="cons-badge ${consClass}">${consIco} ${cons.toFixed(2)} л/100</span>` : ''}
+          ${cons ? `<span class="cons-badge ${consClass}">${consIco} ${cons.toFixed(2).replace('.', ',')} л/100</span>` : ''}
         </div>
       </div>`;
   }).join('');
@@ -2661,7 +2668,7 @@ function _updateGvsB(data, period) {
   const extraPricesArr  = extraSlice.filter(e=>parseFloat(e.pricePerLiter)>0);
   const avgExtraPrice   = extraPricesArr.length ? extraPricesArr.reduce((s,e)=>s+(parseFloat(e.pricePerLiter)||0),0)/extraPricesArr.length : null;
 
-  const avgGas = avgGasCons ? avgGasCons.toFixed(1) : '—';
+  const avgGas = avgGasCons ? avgGasCons.toFixed(1).replace('.', ',') : '—';
   const costGasPer100 = (avgGasCons && avgGasPrice) ? (avgGasCons * avgGasPrice).toFixed(2) : null;
   const costExtraPer100 = (avgPetrolExtra && avgExtraPrice) ? avgPetrolExtra * avgExtraPrice : 0;
   const costGboModePer100 = costGasPer100 ? (parseFloat(costGasPer100) + costExtraPer100).toFixed(2) : null;
@@ -2685,14 +2692,14 @@ function _updateGvsB(data, period) {
           ${costGboModePer100||'—'}<span style="font-size:12px;font-weight:400;color:var(--text2)"> ${ccy}/100км</span>
         </div>
         <div style="font-size:12px;color:var(--text2);margin-top:5px">газ ${avgGas} л/100</div>
-        ${avgPetrolExtra ? `<div style="font-size:11px;color:var(--text3);margin-top:2px">+ доп. бензин ${avgPetrolExtra.toFixed(2)} л/100</div>` : ''}
+        ${avgPetrolExtra ? `<div style="font-size:11px;color:var(--text3);margin-top:2px">+ доп. бензин ${avgPetrolExtra.toFixed(2).replace('.', ',')} л/100</div>` : ''}
       </div>
       <div style="background:var(--red-bg);border-radius:12px;padding:12px">
         <div style="font-size:11px;font-weight:600;color:var(--red);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Бензин</div>
         <div style="font-size:22px;font-weight:700;color:var(--text);letter-spacing:-0.5px;font-family:var(--font-r);line-height:1">
           ${costPetrolPer100||'—'}<span style="font-size:12px;font-weight:400;color:var(--text2)"> ${ccy}/100км</span>
         </div>
-        <div style="font-size:12px;color:var(--text2);margin-top:5px">${avgPetrolCons?avgPetrolCons.toFixed(1):'—'} л/100</div>
+        <div style="font-size:12px;color:var(--text2);margin-top:5px">${avgPetrolCons?avgPetrolCons.toFixed(1).replace('.', ','):'—'} л/100</div>
       </div>
     </div>
     ${savingsAbs ? `
@@ -2815,10 +2822,10 @@ function _updateSvcStats() {
   var perMonth=total/months;
 
   var trendSumHTML='—', trendVisHTML='—';
-  if(prevTotal>0&&total>0){var ps=Math.round(((total-prevTotal)/prevTotal)*100);trendSumHTML='<span class="'+(ps>0?'trend-up':'trend-down')+'">'+(ps>0?'↑':'↓')+Math.abs(ps)+'%</span> vs '+prevYear;}
+  if(prevTotal>0&&total>0){var ps=Math.round(((total-prevTotal)/prevTotal)*100);trendSumHTML='<span class="'+(ps>0?'trend-up':'trend-down')+'">'+(ps>0?'↑':'↓')+Math.abs(ps)+'%</span> к '+prevYear+' году';}
   else if(yearSel==='all'){trendSumHTML='<span style="color:var(--text2)">все годы</span>';}
   if(yearSel==='all'){trendVisHTML=count;}
-  else if(prevData.length>0&&count>0){var pv=Math.round(((count-prevData.length)/prevData.length)*100);trendVisHTML='<span class="'+(pv>0?'trend-up':'trend-down')+'">'+(pv>0?'↑':'↓')+Math.abs(pv)+'%</span> vs '+prevYear;}
+  else if(prevData.length>0&&count>0){var pv=Math.round(((count-prevData.length)/prevData.length)*100);trendVisHTML='<span class="'+(pv>0?'trend-up':'trend-down')+'">'+(pv>0?'↑':'↓')+Math.abs(pv)+'%</span> к '+prevYear+' году';}
 
   var lastVisit='—', mostExpStr='';
   if(filtered.length){
@@ -4031,14 +4038,14 @@ function _updateTcoStats() {
     var prevYd = byYear[parseInt(yearSel)-1];
     if (prevYd && prevYd.total > 0) {
       var p = Math.round(((total-prevYd.total)/prevYd.total)*100);
-      trendHTML = '<span class="'+(p>0?'trend-up':'trend-down')+'">'+(p>0?'↑':'↓')+Math.abs(p)+'%</span> vs '+(parseInt(yearSel)-1);
+      trendHTML = '<span class="'+(p>0?'trend-up':'trend-down')+'">'+(p>0?'↑':'↓')+Math.abs(p)+'%</span> к '+(parseInt(yearSel)-1)+' году';
     }
   } else {
     var allYrs = Object.keys(byYear).map(Number).sort();
     if (allYrs.length >= 2) {
       var last2 = allYrs.slice(-2);
       var t0=byYear[last2[0]].total||0, t1=byYear[last2[1]].total||0;
-      if (t0>0){var p2=Math.round(((t1-t0)/t0)*100);trendHTML='<span class="'+(p2>0?'trend-up':'trend-down')+'">'+(p2>0?'↑':'↓')+Math.abs(p2)+'%</span> vs '+last2[0];}
+      if (t0>0){var p2=Math.round(((t1-t0)/t0)*100);trendHTML='<span class="'+(p2>0?'trend-up':'trend-down')+'">'+(p2>0?'↑':'↓')+Math.abs(p2)+'%</span> к '+last2[0]+' году';}
     }
   }
 
