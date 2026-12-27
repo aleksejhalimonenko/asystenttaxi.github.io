@@ -1037,12 +1037,12 @@ function renderFuel(data) {
     const diff = curMonthCons - prevMonthCons;
     const sign = diff > 0 ? '+' : '';
     const cls  = diff > 0
-      ? 'style="color:#fff;background:rgba(255,255,255,.22);padding:1px 7px;border-radius:6px;font-weight:600"'
-      : 'style="color:#fff;background:rgba(255,255,255,.22);padding:1px 7px;border-radius:6px;font-weight:600"';
+      ? 'style="color:#0a84ff;background:rgba(10,132,255,.10);padding:1px 7px;border-radius:6px;font-weight:600"'
+      : 'style="color:#0a84ff;background:rgba(10,132,255,.10);padding:1px 7px;border-radius:6px;font-weight:600"';
     const arrow = diff > 0 ? '↑' : '↓';
     consTrendHTML = `<span ${cls}>${arrow} ${sign}${diff.toFixed(1)} л/100 vs прошлый мес.</span>`;
   } else if (curMonthCons) {
-    consTrendHTML = `<span style="color:rgba(255,255,255,.7)">Расход ${curMonthCons.toFixed(1)} л/100 в этом мес.</span>`;
+    consTrendHTML = `<span style="color:#8a8a93">Расход ${curMonthCons.toFixed(1)} л/100 в этом мес.</span>`;
   }
 
   DOM.pageContent.innerHTML = `
