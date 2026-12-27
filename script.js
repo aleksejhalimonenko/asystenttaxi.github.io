@@ -1457,8 +1457,10 @@ function renderAddFuel(data) {
       <div class="fuel-hint" id="fuelHint" style="display:none"></div>
 
       <div id="formMessage" style="display:none"></div>
-      <button class="ios-btn-primary" id="submitFuelBtn" onclick="submitFuel(event)">Сохранить заправку</button>
-      <a class="fuel-cancel" href="?page=fuel">Отмена</a>
+      <div class="form-actions">
+        <a class="fuel-cancel" href="?page=fuel">Отмена</a>
+        <button class="ios-btn-primary" id="submitFuelBtn" onclick="submitFuel(event)">Сохранить заправку</button>
+      </div>
 
     </div>
   `;
@@ -1746,8 +1748,10 @@ function renderAddService(data) {
       <div class="fuel-hint" id="svcHint" style="display:none"></div>
 
       <div id="svcFormMessage" style="display:none"></div>
-      <button class="ios-btn-primary" id="submitSvcBtn" onclick="submitService(event)">Сохранить обслуживание</button>
-      <a class="fuel-cancel" href="?page=service">Отмена</a>
+      <div class="form-actions">
+        <a class="fuel-cancel" href="?page=service">Отмена</a>
+        <button class="ios-btn-primary" id="submitSvcBtn" onclick="submitService(event)">Сохранить обслуживание</button>
+      </div>
 
     </div>
   `;

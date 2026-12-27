@@ -1694,10 +1694,24 @@ html, body { background: #f2f2f7; color: var(--text); }
 .tab-bar { height: var(--nav-h); }
 body.form-page .tab-bar { display: none; }
 body.form-page .content-area { padding-bottom: calc(20px + var(--safe-b)); }
-body.form-page .ios-btn-primary {
+body.form-page .form-actions {
   position: sticky; bottom: calc(12px + var(--safe-b)); z-index: 20;
+  display: flex; gap: 10px; align-items: stretch; margin-top: 14px;
+}
+body.form-page .form-actions .ios-btn-primary {
+  position: static; flex: 1; width: auto; margin: 0;
   box-shadow: 0 10px 28px rgba(10,132,255,.35);
 }
+body.form-page .form-actions .fuel-cancel {
+  flex: 0 0 104px; display: flex; align-items: center; justify-content: center;
+  padding: 15px 10px; border-radius: 16px; text-decoration: none;
+  background: rgba(255,255,255,.82); color: #3a3a3c;
+  border: 1px solid rgba(0,0,0,.07); font-size: 15px; font-weight: 600;
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: 0 10px 30px rgba(0,0,0,.08);
+}
+body.form-page .form-actions .fuel-cancel:active { opacity: .65; }
 .form-message { margin: 0 0 12px; }
 input, select, textarea, .form-inp, .form-select, .fuel-date, .svc-desc, .search-wrap input { font-size: 16px; }
 :focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
