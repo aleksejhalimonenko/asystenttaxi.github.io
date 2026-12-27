@@ -1649,3 +1649,33 @@ html, body { background: #f2f2f7; color: var(--text); }
 .svc-hist-types { flex-wrap:wrap; justify-content:flex-end; row-gap:4px; }
 .svc-hist-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .svc-hist-sum { flex:none; white-space:nowrap; font-size:15px; color:#111; }
+
+/* расходы целиком: подушка минимум/по пробегу */
+.cushion-card { padding:16px; margin-bottom:14px; }
+.cushion-seg { display:flex; margin-bottom:12px; padding:3px; }
+.cushion-seg .ios-seg-btn { flex:1; text-align:center; padding:7px 2px; font-size:12px; cursor:pointer; white-space:nowrap; }
+.cushion-seg .ios-seg-btn.active { font-weight:600; }
+#cushionModeSeg .ios-seg-btn { font-size:13px; padding:8px 2px; }
+.cushion-nav-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.cushion-nav { text-align:center; flex:1; min-width:0; }
+.cushion-nav-name { font-size:15px; font-weight:600; color:#111; }
+.cushion-nav-sub { font-size:12px; color:#8a8a93; margin-top:1px; }
+.cushion-arrow { width:32px; height:32px; flex:none; border-radius:50%; border:none; background:rgba(120,120,128,.12); color:#555; display:flex; align-items:center; justify-content:center; cursor:pointer; font-family:inherit; }
+.cushion-arrow.disabled { opacity:.35; cursor:default; }
+.cushion-sums { display:flex; gap:12px; text-align:center; margin-top:12px; }
+.cushion-sum { flex:1; border-radius:16px; padding:14px 6px; }
+.cushion-sum.orange { background:rgba(255,149,0,.10); }
+.cushion-sum.green { background:rgba(48,209,88,.10); }
+.cushion-sum.blue { background:rgba(10,132,255,.08); }
+.cushion-sum-val { font-size:24px; font-weight:700; white-space:nowrap; }
+.cushion-sum.orange .cushion-sum-val { color:#c66a00; }
+.cushion-sum.green .cushion-sum-val { color:#1d9e4b; }
+.cushion-sum.blue .cushion-sum-val { color:#0a84ff; }
+.cushion-sum-lbl { font-size:11px; color:#8a8a93; margin-top:2px; }
+.cushion-rows { margin-top:8px; font-size:15px; }
+.cushion-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid rgba(0,0,0,.06); color:#111; }
+.cushion-row:first-child { border-top:1px solid rgba(0,0,0,.06); }
+.cushion-row:last-child { border-bottom:none; }
+.cushion-row b { white-space:nowrap; }
+.cushion-dot { display:inline-block; width:8px; height:8px; border-radius:3px; margin-right:8px; }
+.cushion-note { font-size:12px; color:#8a8a93; line-height:1.55; margin-top:12px; }

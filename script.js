@@ -300,19 +300,18 @@ function saveHomeLayout(l) { localStorage.setItem('home_layout', JSON.stringify(
 
 // ── TCO LAYOUT ─────────────────────────────────────────────────────────────────
 var TCO_LAYOUT_DEFAULTS = [
-  {id:'cards',     label:'Карточки статистики', enabled:true},
-  {id:'chart',     label:'График расходов',      enabled:true},
-  {id:'dist',      label:'Распределение',        enabled:true},
-  {id:'insurance', label:'Страховка по годам',   enabled:true},
-  {id:'yearcomp',  label:'Год к году',           enabled:true},
-  {id:'insight',   label:'Инсайт',               enabled:true},
+  {id:'cards',     label:'Итого и цифры',        enabled:true},
+  {id:'chart',     label:'Расходы по месяцам',   enabled:true},
+  {id:'dist',      label:'Куда уходят деньги',   enabled:true},
   {id:'cushion',   label:'Финансовая подушка',   enabled:true},
 ];
 function getTcoLayout() {
   try {
     var s = localStorage.getItem('tco_layout');
     if (!s) return JSON.parse(JSON.stringify(TCO_LAYOUT_DEFAULTS));
-    var saved = JSON.parse(s);
+    var saved = JSON.parse(s).filter(function(x){
+      return TCO_LAYOUT_DEFAULTS.some(function(def){ return def.id === x.id; });
+    });
     TCO_LAYOUT_DEFAULTS.forEach(function(def) {
       if (!saved.find(function(x){ return x.id === def.id; })) saved.push(JSON.parse(JSON.stringify(def)));
     });
@@ -3069,6 +3068,33 @@ function renderSettings(data) {
   _loadCarSettingsFromSheet();
 }
 
+// ── РАСХОДЫ: лёгкий раздел, один период на все карточки ─────────────────────
+// Источник данных: GAS ?page=tco (totalCost, totalDistance, costPerKm,
+// categories, byYear, monthlyByYear, lastInsuranceCost, avgServicePerYear)
+// + заправки из кэша fuel (поля date, distance, mileage, fuelType,
+// fuelConsumption, pricePerLiter); если кэша нет — один фоновый запрос
+// GAS ?page=fuel, как было раньше. Новых эндпоинтов не добавляется.
+
+function _tcoYearKm(year) {
+  var fc = readCache('fuel');
+  if (!fc || !fc.data || !Array.isArray(fc.data)) return 0;
+  var fills = fc.data.filter(function(e){
+    var d = parseCustomDate(e.date);
+    return !isNaN(d.getTime()) && d.getFullYear() === year;
+  });
+  var km = fills.reduce(function(s,e){ return s + (parseFloat(e.distance) || 0); }, 0);
+  if (km < 500) {
+    var withM = fills.filter(function(e){ return parseFloat(String(e.mileage || '').replace(/\s/g,'')) > 0; });
+    if (withM.length >= 2) {
+      withM.sort(function(a,b){ return parseCustomDate(a.date) - parseCustomDate(b.date); });
+      var km1 = parseFloat(String(withM[0].mileage).replace(/\s/g,''));
+      var km2 = parseFloat(String(withM[withM.length-1].mileage).replace(/\s/g,''));
+      if (km2 > km1) km = km2 - km1;
+    }
+  }
+  return Math.round(km);
+}
+
 function renderTCO(data) {
   if (!data || !data.success) {
     DOM.pageContent.innerHTML =
@@ -3080,1028 +3106,539 @@ function renderTCO(data) {
       '</div>';
     return;
   }
-
-  // Старый кэш без byYear — сбрасываем
   if (!data.byYear || Object.keys(data.byYear).length === 0) {
     localStorage.removeItem('cache_v2_tco');
     loadData();
     return;
   }
   window._tcoData = data;
-  if (DOM.headerSub && data.totalDistance) DOM.headerSub.textContent = Math.round(data.totalDistance).toLocaleString('ru') + ' км владения';
   window._activeTcoYear = window._activeTcoYear || 'all';
-
   var ccy = 'zł';
   try { ccy = JSON.parse(localStorage.getItem('car_settings')||'{}').currency||'zł'; } catch(e){}
+  if (ccy === 'PLN') ccy = 'zł';
   window._tcoCcy = ccy;
 
   var years = Object.keys(data.byYear||{}).map(Number).sort(function(a,b){return b-a;});
-  var yearChips = '<div class="ios-seg period-seg" id="tcoYearSeg"><div class="ios-seg-btn'+(window._activeTcoYear==='all'?' active':'')+'" data-year="all">За всё время</div>';
-  years.forEach(function(y){
-    yearChips += '<div class="ios-seg-btn'+(window._activeTcoYear==y?' active':'')+'" data-year="'+y+'">'+y+'</div>';
-  });
-  yearChips += '</div>';
+  if (window._activeTcoYear !== 'all' && years.indexOf(parseInt(window._activeTcoYear)) < 0) {
+    window._activeTcoYear = 'all';
+  }
+  var seg = '<div class="ios-seg period-seg" id="tcoYearSeg">'+
+    '<div class="ios-seg-btn'+(window._activeTcoYear==='all'?' active':'')+'" data-year="all">За всё время</div>'+
+    years.map(function(y){
+      return '<div class="ios-seg-btn'+(window._activeTcoYear==y?' active':'')+'" data-year="'+y+'">'+y+'</div>';
+    }).join('')+'</div>';
 
   DOM.pageContent.innerHTML =
-    '<div class="anim">'+
-    yearChips+
-    _buildTcoHero(data, ccy, window._activeTcoYear||'all')+
+    '<div class="anim">'+ seg +
     '<div id="tcoStatsArea"></div>'+
     '<div id="tcoSavingsArea">'+_buildSavingsCard(data, ccy)+'</div>'+
     '</div>';
 
-  document.querySelectorAll('#tcoYearSeg .ios-seg-btn').forEach(function(chip){
-    chip.addEventListener('click', function(){
-      document.querySelectorAll('#tcoYearSeg .ios-seg-btn').forEach(function(c){c.classList.remove('active');});
-      this.classList.add('active');
+  document.querySelectorAll('#tcoYearSeg .ios-seg-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
       window._activeTcoYear = this.dataset.year;
+      window._tcoSelMonth = null;
+      window._tcoSelMonthYear = null;
+      document.querySelectorAll('#tcoYearSeg .ios-seg-btn').forEach(function(c){
+        c.classList.toggle('active', c === btn);
+      });
       _updateTcoStats();
     });
   });
 
   _updateTcoStats();
+  _initCushionSeg();
 
-  // Инициализируем сегмент Минимум/По пробегу
-  setTimeout(function(){ _initCushionSeg(); }, 100);
-
-  // Обработчик чипов динамической подушки
-  setTimeout(function() {
-    document.querySelectorAll('#cushionPeriodChips .chip').forEach(function(chip) {
-      chip.addEventListener('click', function() {
-        document.querySelectorAll('#cushionPeriodChips .chip').forEach(function(c){ c.classList.remove('active'); });
-        this.classList.add('active');
-        var period = this.dataset.cushion;
-        var tcoData = window._tcoData || {};
-        var ccy = window._tcoCcy || 'zł';
-        // Пересчитываем стоимости 1 км
-        var svcPerYear = tcoData.avgServicePerYear || 0;
-        var insPerYear = tcoData.lastInsuranceCost || 0;
-        var fuelPerKm = 0;
-        try {
-          var fc = readCache('fuel');
-          if (fc && fc.data) {
-            var THRESHOLD = 4.0;
-            var gasD = fc.data.filter(function(e){ return (e.fuelType||'').toLowerCase().includes('газ'); });
-            var extraD = fc.data.filter(function(e){
-              var t=(e.fuelType||'').toLowerCase(); var c=parseFloat(e.fuelConsumption);
-              return (t.includes('бензин')||t.includes('petrol')) && c>0 && c<THRESHOLD;
-            });
-            var l5g = gasD.filter(function(e){return parseFloat(e.fuelConsumption)>0;}).slice(-5);
-            var l5e = extraD.slice(-5);
-            var agc = l5g.length ? l5g.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5g.length : null;
-            var agp = (function(){ var p=l5g.filter(function(e){return parseFloat(e.pricePerLiter)>0;}); return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:null; })();
-            var aec = l5e.length ? l5e.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5e.length : 0;
-            var aep = (function(){ var p=l5e.filter(function(e){return parseFloat(e.pricePerLiter)>0;}); return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:0; })();
-            if (agc && agp) fuelPerKm = (agc*agp + aec*aep) / 100;
-          }
-        } catch(e) {}
-        var allDist=0, firstDate=null;
-        try {
-          var fc2=readCache('fuel');
-          if (fc2&&fc2.data) {
-            allDist=fc2.data.reduce(function(s,e){return s+(parseFloat(e.distance)||0);},0);
-            firstDate=fc2.data.reduce(function(mn,e){var d=parseCustomDate(e.date);return(!mn||d<mn)?d:mn;},null);
-          }
-        } catch(e) {}
-        var avgYearKm = firstDate ? Math.round(allDist/((new Date()-firstDate)/(1000*60*60*24*30.4))*12) : 50000;
-        var svcPerKm = avgYearKm>0 ? svcPerYear/avgYearKm : 0;
-        var insPerKm = avgYearKm>0 ? insPerYear/avgYearKm : 0;
-        var noFuelPerKm = svcPerKm + insPerKm;
-        var withFuelPerKm = fuelPerKm + svcPerKm + insPerKm;
-        var fmt = function(v){ return Math.round(v).toLocaleString('ru'); };
-        var fmt2 = function(v){ return v.toFixed(2); };
-        var body = document.getElementById('dynCushionBody');
-        // Пересчитываем параметры и обновляем body
-        var tcoD = window._tcoData || {};
-        var byY = tcoD.byYear || {};
-        var curY = new Date().getFullYear();
-        var fullY = Object.keys(byY).map(Number).filter(function(y){return y<curY;}).sort().slice(-2);
-        var avgSvc=0,avgTun=0,avgTax=0;
-        if(fullY.length>0){fullY.forEach(function(y){var yd=byY[y]||{};avgSvc+=(yd.service||0);avgTun+=(yd.tuning||0);avgTax+=((yd.taxes||0)+(yd.penalties||0)+(yd.other||0));});avgSvc/=fullY.length;avgTun/=fullY.length;avgTax/=fullY.length;}
-        var svcPKm2=avgYearKm>0?avgSvc/avgYearKm:0, tunPKm2=avgYearKm>0?avgTun/avgYearKm:0, taxPKm2=avgYearKm>0?avgTax/avgYearKm:0;
-        var nonFuelPKm2=svcPKm2+tunPKm2+taxPKm2;
-        var ins2=tcoD.lastInsuranceCost||0;
-        if (body) body.innerHTML = _dynCushionBody(period, fuelPerKm, nonFuelPKm2, svcPKm2, tunPKm2, taxPKm2, ins2/52, ins2/12, ccy, fmt, fmt2);
-      });
-    });
-  }, 200);
-}
-
-function _tcoCompareHTML(data, yearSel) {
-  if (!yearSel || yearSel === 'all' || !data.monthlyByYear) return '';
-  var y = parseInt(yearSel), now = new Date(), curM = now.getMonth()+1;
-  var months = (y === now.getFullYear()) ? curM : 12;
-  var cur = 0, prev = 0;
-  for (var m = 1; m <= months; m++) {
-    var k = String(m).padStart(2,'0');
-    cur += data.monthlyByYear[y+'-'+k] || 0;
-    prev += data.monthlyByYear[(y-1)+'-'+k] || 0;
-  }
-  if (!(prev > 0) || !(cur > 0)) return '';
-  var pc = Math.round((cur-prev)/prev*100);
-  return '<div class="hero-sub" style="color:'+(pc<=0?'#1f9d4d':'#ff3b30')+';font-weight:600">'+(pc<=0?'↓ ':'↑ +')+pc+'% к '+(y-1)+' году'+(y===now.getFullYear()?' за тот же период':'')+'</div>';
-}
-function _buildTcoHero(data, ccy, yearSel) {
-  var fmt = function(v){return Math.round(v).toLocaleString('ru');};
-  var costPerKm = data.costPerKm;
-  var totalDistance = data.totalDistance || 0;
-  var totalCost     = data.totalCost || 0;
-  var subLabel      = fmt(totalDistance)+' км · '+fmt(totalCost)+' '+ccy+' всего';
-
-  // Для конкретного года — пересчитываем из byYear
-  if (yearSel && yearSel !== 'all' && data.byYear) {
-    var yd = data.byYear[parseInt(yearSel)];
-    if (yd) {
-      totalCost = yd.total || 0;
-      // Пробег за год: из данных заправок или приблизительно
-      var fc0 = readCache('fuel');
-      var yearKm = 0;
-      if (fc0 && fc0.data) {
-        var yr = parseInt(yearSel);
-        var yrFills = fc0.data.filter(function(e){
-          var d = parseCustomDate(e.date); return d.getFullYear() === yr;
-        });
-        yearKm = yrFills.reduce(function(s,e){return s+(parseFloat(e.distance)||0);},0);
-        // Если distance пустое — берём из одометра
-        if (yearKm < 500) {
-          var withM = yrFills.filter(function(e){return parseFloat(String(e.mileage||'').replace(/\s/g,''))>0;});
-          if (withM.length >= 2) {
-            withM.sort(function(a,b){return parseCustomDate(a.date)-parseCustomDate(b.date);});
-            var km1=parseFloat(String(withM[0].mileage).replace(/\s/g,'')), km2=parseFloat(String(withM[withM.length-1].mileage).replace(/\s/g,''));
-            if(km2>km1) yearKm = km2-km1;
-          }
-        }
-      }
-      if (yearKm > 1000 && totalCost > 0) {
-        costPerKm = (totalCost / yearKm).toFixed(2);
-      } else {
-        costPerKm = data.costPerKm;
-      }
-      subLabel = yearSel+' год · '+fmt(totalCost)+' '+ccy+(yearKm>1000?' · '+fmt(yearKm)+' км':'');
-    }
-  }
-
-  return '<div class="hero blue" id="tcoHeroBlock">'+
-    '<div class="hero-lbl">'+(yearSel&&yearSel!=='all'?('За '+yearSel+' год'):'За всё время')+'</div>'+
-    '<div class="hero-val">'+fmt(totalCost)+' <span class="hero-unit">'+ccy+'</span></div>'+
-    '<div class="hero-sub">'+costPerKm+' '+ccy+' за километр владения</div>'+
-    _tcoCompareHTML(data, yearSel)+
-    '<div class="hero-icon"><svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></div>'+
-  '</div>';
-}
-
-// ── ДИНАМИЧЕСКАЯ ФИНАНСОВАЯ ПОДУШКА ───────────────────────────────────────────
-function _buildDynamicCushionInner(tcoData, ccy) {
-  // Если кэша топлива нет — грузим фоново и пересчитываем подушку после загрузки
-  if (!readCache('fuel')) {
+  // Нет кэша заправок — подгружаем фоново один раз и пересчитываем
+  // пробег года и подушку по реальному пробегу (как было раньше).
+  if (!readCache('fuel') && !window._tcoFuelFetching) {
+    window._tcoFuelFetching = true;
     fetch(GAS_BASE_URL + '?page=fuel')
       .then(function(r){ return r.json(); })
-      .then(function(data){
-        if (!Array.isArray(data) || !data.length) return;
-        writeCache('fuel', data);
-        // Пересчитываем тело подушки если блок ещё в DOM
-        var body = document.getElementById('dynCushionBody');
-        if (!body) return;
-        var tcoD = window._tcoData || {};
-        var ccyD = window._tcoCcy  || 'zł';
-        var inner = _buildDynamicCushionInner ? _buildDynamicCushionInner(tcoD, ccyD) : '';
-        var pane = document.getElementById('cushionMileagePane');
-        if (pane && inner) pane.innerHTML = inner;
-        // Перевешиваем обработчики сегмента и чипов
-        _initCushionSeg();
-        _refreshCushionChips(tcoD, ccyD, 'week');
-        // Перевешиваем обработчики чипов
-        var activeChip = document.querySelector('#cushionPeriodChips .chip.active');
-        var period = activeChip ? activeChip.dataset.cushion : 'week';
-        _refreshCushionChips(tcoD, ccyD, period);
+      .then(function(fuelData){
+        window._tcoFuelFetching = false;
+        if (!Array.isArray(fuelData) || !fuelData.length) return;
+        writeCache('fuel', fuelData);
+        if (!document.getElementById('tcoStatsArea')) return;
+        _updateTcoStats();
+        _cushionRedraw();
       })
-      .catch(function(){});
+      .catch(function(){ window._tcoFuelFetching = false; });
+  }
+}
+
+function _updateTcoStats() {
+  var data = window._tcoData || {};
+  var ccy = window._tcoCcy || 'zł';
+  var yearSel = window._activeTcoYear || 'all';
+  var byYear = data.byYear || {};
+  var now = new Date(), curYear = now.getFullYear(), curMonth = now.getMonth() + 1;
+
+  var cat, total;
+  if (yearSel === 'all') {
+    cat = data.categories || {};
+    total = data.totalCost || 0;
+  } else {
+    var yd = byYear[yearSel] || {};
+    cat = {
+      fuel: yd.fuel || 0, service: yd.service || 0, tuning: yd.tuning || 0,
+      insurance: yd.insurance || 0, taxes: yd.taxes || 0,
+      penalties: yd.penalties || 0, other: yd.other || 0
+    };
+    total = yd.total || 0;
   }
 
-  // ── Стоимость 1 км топлива (газ + доп. бензин, последние 5 заправок) ────────
-  var fuelCostPerKm = 0;
+  var chartYear = yearSel === 'all' ? curYear : parseInt(yearSel);
+  var periodKm = yearSel === 'all' ? Math.round(data.totalDistance || 0) : _tcoYearKm(chartYear);
+  if (DOM.headerSub) {
+    DOM.headerSub.style.display = '';
+    DOM.headerSub.textContent = yearSel === 'all'
+      ? _fFmt(periodKm) + ' км владения'
+      : (periodKm > 0 ? _fFmt(periodKm) + ' км за ' + chartYear + ' год' : chartYear + ' год');
+  }
+
+  var monthsOwned = Math.max(1, Object.keys(data.monthlyByYear || {}).length ||
+    Object.keys(byYear).length * 12);
+  var monthsSpan = yearSel === 'all' ? monthsOwned
+    : (chartYear === curYear ? Math.max(1, curMonth) : 12);
+  var perMonth = total / monthsSpan;
+  var perWeek = perMonth * 12 / 52;
+  var costPerKm = periodKm > 0 && total > 0 ? total / periodKm : parseFloat(data.costPerKm) || null;
+
+  // Серая строка итого: месяцы владения или тренд одной строкой + текущий месяц
+  var MON = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+  var curMonthVal = (data.monthlyByYear || {})[curYear + '-' + String(curMonth).padStart(2,'0')] || 0;
+  var subParts = [];
+  if (yearSel === 'all') {
+    subParts.push(monthsOwned + ' ' + _svcWord(monthsOwned, ['месяц','месяца','месяцев']) + ' владения');
+  } else {
+    var monthsCmp = chartYear === curYear ? curMonth : 12;
+    var cur = 0, prev = 0;
+    for (var m = 1; m <= monthsCmp; m++) {
+      var k = String(m).padStart(2,'0');
+      cur += (data.monthlyByYear || {})[chartYear + '-' + k] || 0;
+      prev += (data.monthlyByYear || {})[(chartYear - 1) + '-' + k] || 0;
+    }
+    if (prev > 0 && cur > 0) {
+      var pc = Math.round((cur - prev) / prev * 100);
+      subParts.push(pc === 0 ? 'как в ' + (chartYear - 1) + ' году'
+        : 'на ' + Math.abs(pc) + '% ' + (pc > 0 ? 'больше' : 'меньше') + ', чем в ' + (chartYear - 1) +
+          (chartYear === curYear ? ' за тот же период' : ''));
+    }
+  }
+  if (yearSel === 'all' || chartYear === curYear) {
+    subParts.push(MON[curMonth - 1] + ' пока ' + _fFmt(Math.round(curMonthVal)) + ' ' + ccy);
+  }
+
+  // Расходы по месяцам года периода, кликабельные столбики
+  var RU = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+  var months = [];
+  for (var mm = 1; mm <= 12; mm++) {
+    months.push({m: mm, total: (data.monthlyByYear || {})[chartYear + '-' + String(mm).padStart(2,'0')] || 0});
+  }
+  var maxMonth = Math.max.apply(null, months.map(function(x){ return x.total; })) || 1;
+  if (!window._tcoSelMonth || window._tcoSelMonthYear !== chartYear) {
+    var defM = chartYear === curYear ? curMonth : 12;
+    if (chartYear !== curYear) {
+      var withData = months.filter(function(x){ return x.total > 0; });
+      if (withData.length) defM = withData[withData.length - 1].m;
+    }
+    window._tcoSelMonth = defM;
+    window._tcoSelMonthYear = chartYear;
+  }
+  var selM = window._tcoSelMonth;
+  var barsHTML = months.map(function(x){
+    var isSel = x.m === selM;
+    var h = Math.max(3, Math.round(x.total / maxMonth * 100));
+    return '<div class="svc-month-col' + (isSel ? ' sel' : '') + '" data-month="' + x.m + '">' +
+      '<div class="svc-month-bar" style="height:' + h + '%;background:' +
+      (isSel ? '#0a84ff' : x.total > 0 ? 'rgba(10,132,255,.18)' : 'rgba(120,120,128,.12)') + '"></div></div>';
+  }).join('');
+  var labelsHTML = months.map(function(x){
+    return '<div class="svc-month-lbl' + (x.m === selM ? ' sel' : '') + '">' + RU[x.m - 1] + '</div>';
+  }).join('');
+
+  // Категории по размеру, полоски 4px
+  var cats = [
+    {name:'Топливо', value: cat.fuel || 0, color:'#ff9500'},
+    {name:'Страховка', value: cat.insurance || 0, color:'#30d158'},
+    {name:'Сервис', value: cat.service || 0, color:'#0a84ff'},
+    {name:'Тюнинг', value: cat.tuning || 0, color:'#af52de'},
+    {name:'Налоги', value: cat.taxes || 0, color:'#30b0c7'},
+    {name:'Штрафы', value: cat.penalties || 0, color:'#ff3b30'},
+    {name:'Прочее', value: cat.other || 0, color:'#8a8a93'}
+  ].filter(function(c){ return c.value > 0.5; })
+   .sort(function(a,b){ return b.value - a.value; });
+  var catsHTML = cats.map(function(c){
+    var pct = total > 0 ? Math.round(c.value / total * 100) : 0;
+    return '<div class="svc-cat-row"><div class="svc-cat-top"><span>' + c.name + '</span>' +
+      '<span><b>' + _fFmt(Math.round(c.value)) + ' ' + ccy + '</b> <span class="svc-cat-pct">' + pct + '%</span></span></div>' +
+      '<div class="svc-cat-track"><div class="svc-cat-fill" style="width:' + Math.max(1, pct) + '%;background:' + c.color + '"></div></div></div>';
+  }).join('');
+
+  var layout = getTcoLayout();
+  var isOn = function(id){
+    var item = layout.find(function(x){ return x.id === id; });
+    return !item || item.enabled;
+  };
+
+  var html = '';
+  if (isOn('cards')) {
+    html +=
+      '<div class="hero">' +
+        '<div class="hero-lbl">' + (yearSel === 'all' ? 'ИТОГО · ЗА ВСЁ ВРЕМЯ' : 'ИТОГО · ' + chartYear + ' ГОД') + '</div>' +
+        '<div class="hero-val">' + _fFmt(Math.round(total)) + '<span class="hero-unit"> ' + ccy + '</span></div>' +
+        (subParts.length ? '<div class="hero-sub">' + subParts.join(' · ') + '</div>' : '') +
+      '</div>' +
+      '<div class="mini-grid mini-grid-3">' +
+        '<div class="mini"><div class="mini-val">' + (costPerKm ? _fFmt(costPerKm, 2) : '—') + '</div><div class="mini-sub">' + ccy + ' за 1 км</div></div>' +
+        '<div class="mini"><div class="mini-val">' + _fFmt(Math.round(perMonth)) + '<span class="u"> ' + ccy + '</span></div><div class="mini-sub">в месяц</div></div>' +
+        '<div class="mini"><div class="mini-val">' + _fFmt(Math.round(perWeek)) + '<span class="u"> ' + ccy + '</span></div><div class="mini-sub">в неделю</div></div>' +
+      '</div>';
+  }
+  if (isOn('chart')) {
+    html +=
+      '<div class="group svc-months-card">' +
+        '<div class="fuel-months-head"><span>Расходы по месяцам</span><span class="fuel-months-year">' + chartYear + ' год</span></div>' +
+        '<div class="svc-sel-month" id="tcoSelMonth"><b>' + RU[selM - 1] + '</b> · ' +
+          _fFmt(Math.round(months[selM - 1].total)) + ' ' + ccy + ' <span>все расходы месяца</span></div>' +
+        '<div class="svc-months">' + barsHTML + '</div>' +
+        '<div class="svc-month-labels">' + labelsHTML + '</div>' +
+      '</div>';
+  }
+  if (isOn('dist') && catsHTML) {
+    html += '<div class="slbl">Куда уходят деньги · тот же период</div>' +
+      '<div class="group svc-cats">' + catsHTML + '</div>';
+  }
+
+  var el = document.getElementById('tcoStatsArea');
+  if (!el) return;
+  el.innerHTML = html;
+
+  el.querySelectorAll('.svc-month-col').forEach(function(col){
+    col.addEventListener('click', function(){
+      var mSel = parseInt(col.dataset.month);
+      window._tcoSelMonth = mSel;
+      el.querySelectorAll('.svc-month-col').forEach(function(c, i){
+        var sel = i + 1 === mSel;
+        c.classList.toggle('sel', sel);
+        var bar = c.querySelector('.svc-month-bar');
+        if (bar) bar.style.background = sel ? '#0a84ff'
+          : (months[i].total > 0 ? 'rgba(10,132,255,.18)' : 'rgba(120,120,128,.12)');
+      });
+      el.querySelectorAll('.svc-month-lbl').forEach(function(c, i){
+        c.classList.toggle('sel', i + 1 === mSel);
+      });
+      var selEl = document.getElementById('tcoSelMonth');
+      if (selEl) selEl.innerHTML = '<b>' + RU[mSel - 1] + '</b> · ' +
+        _fFmt(Math.round(months[mSel - 1].total)) + ' ' + ccy + ' <span>все расходы месяца</span>';
+    });
+  });
+}
+
+// ── ФИНАНСОВАЯ ПОДУШКА ───────────────────────────────────────────────────────
+// «Минимум»: (lastInsuranceCost + avgServicePerYear) из GAS ?page=tco,
+// делённые на срок. «По пробегу»: реальный пробег периода = сумма поля
+// distance заправок из кэша fuel за период; топливо = км × ставка из
+// последних 5 газовых заправок (+ доп. бензин < 4 л/100), сервис/тюнинг/
+// налоги = км × (среднее за 2 полных года из byYear / среднегодовой пробег
+// из журнала), страховка фикс lastInsuranceCost, делённая на срок.
+
+var CUSHION_PERIODS = [
+  {id:'week',    label:'Неделя'},
+  {id:'month',   label:'Месяц'},
+  {id:'quarter', label:'Квартал'},
+  {id:'half',    label:'Полгода'},
+  {id:'year',    label:'Год'}
+];
+
+function _cushionRates(tcoData) {
+  var fuelPerKm = 0, avgYearKm = 50000;
   try {
     var fc = readCache('fuel');
     if (fc && fc.data && Array.isArray(fc.data)) {
-      var THRESHOLD = 4.0;
-      var gasD  = fc.data.filter(function(e){ return (e.fuelType||'').toLowerCase().includes('газ') && parseFloat(e.fuelConsumption)>0; });
-      var extraD = fc.data.filter(function(e){
-        var t=(e.fuelType||'').toLowerCase(); var c=parseFloat(e.fuelConsumption);
-        return (t.includes('бензин')||t.includes('petrol')) && c>0 && c<THRESHOLD;
+      var fd = fc.data, THRESHOLD = 4.0;
+      var gasD = fd.filter(function(e){
+        return (e.fuelType||'').toLowerCase().includes('газ') && parseFloat(e.fuelConsumption) > 0;
+      });
+      var extraD = fd.filter(function(e){
+        var t = (e.fuelType||'').toLowerCase(), c = parseFloat(e.fuelConsumption);
+        return (t.includes('бензин') || t.includes('petrol')) && c > 0 && c < THRESHOLD;
       });
       var l5g = gasD.slice(-5), l5e = extraD.slice(-5);
       var avgGC = l5g.length ? l5g.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5g.length : null;
-      var avgGP = (function(){ var p=l5g.filter(function(e){return parseFloat(e.pricePerLiter)>0;}); return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:null; })();
+      var avgGP = (function(){
+        var p = l5g.filter(function(e){ return parseFloat(e.pricePerLiter) > 0; });
+        return p.length ? p.reduce(function(s,e){ return s + (parseFloat(e.pricePerLiter)||0); },0)/p.length : null;
+      })();
       var avgEC = l5e.length ? l5e.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5e.length : 0;
-      var avgEP = (function(){ var p=l5e.filter(function(e){return parseFloat(e.pricePerLiter)>0;}); return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:0; })();
-      if (avgGC && avgGP) fuelCostPerKm = (avgGC*avgGP + avgEC*avgEP) / 100;
-    }
-  } catch(e) {}
+      var avgEP = (function(){
+        var p = l5e.filter(function(e){ return parseFloat(e.pricePerLiter) > 0; });
+        return p.length ? p.reduce(function(s,e){ return s + (parseFloat(e.pricePerLiter)||0); },0)/p.length : 0;
+      })();
+      if (avgGC && avgGP) fuelPerKm = (avgGC * avgGP + avgEC * avgEP) / 100;
 
-  // ── Среднегодовой пробег из журнала заправок ─────────────────────────────────
-  var avgYearKm = 50000;
-  try {
-    var fc2 = readCache('fuel');
-    if (fc2 && fc2.data && Array.isArray(fc2.data)) {
-      var fd2 = fc2.data;
-      // Метод 1: сумма поля distance
-      var allDist = fd2.reduce(function(s,e){ return s+(parseFloat(e.distance)||0); }, 0);
-      var firstDate = fd2.reduce(function(mn,e){ var d=parseCustomDate(e.date); return (!mn||d<mn)?d:mn; }, null);
-      var lastDate2  = fd2.reduce(function(mx,e){ var d=parseCustomDate(e.date); return (!mx||d>mx)?d:mx; }, null);
-      if (firstDate && lastDate2) {
-        var months = (lastDate2 - firstDate) / (1000*60*60*24*30.4);
+      var allDist = fd.reduce(function(s,e){ return s + (parseFloat(e.distance)||0); }, 0);
+      var firstDate = fd.reduce(function(mn,e){
+        var d = parseCustomDate(e.date); return (!mn || d < mn) ? d : mn;
+      }, null);
+      var lastDate = fd.reduce(function(mx,e){
+        var d = parseCustomDate(e.date); return (!mx || d > mx) ? d : mx;
+      }, null);
+      if (firstDate && lastDate) {
+        var months = (lastDate - firstDate) / (1000*60*60*24*30.4);
         if (months > 1) {
-          // Метод 2: разница одометров (надёжнее)
-          var withMileage = fd2.filter(function(e){ return parseFloat(String(e.mileage||'').replace(/\s/g,'')) > 0; });
-          if (withMileage.length >= 2) {
-            withMileage.sort(function(a,b){ return parseCustomDate(a.date)-parseCustomDate(b.date); });
-            var kmFirst = parseFloat(String(withMileage[0].mileage).replace(/\s/g,''));
-            var kmLast  = parseFloat(String(withMileage[withMileage.length-1].mileage).replace(/\s/g,''));
+          var withM = fd.filter(function(e){
+            return parseFloat(String(e.mileage||'').replace(/\s/g,'')) > 0;
+          });
+          if (withM.length >= 2) {
+            withM.sort(function(a,b){ return parseCustomDate(a.date) - parseCustomDate(b.date); });
+            var kmFirst = parseFloat(String(withM[0].mileage).replace(/\s/g,''));
+            var kmLast = parseFloat(String(withM[withM.length-1].mileage).replace(/\s/g,''));
             var odomDist = kmLast - kmFirst;
-            if (odomDist > allDist * 1.5 && odomDist > 5000) {
-              // Одометр даёт больший пробег — используем его
-              avgYearKm = Math.round(odomDist / months * 12);
-            } else if (allDist > 0) {
-              avgYearKm = Math.round(allDist / months * 12);
-            } else {
-              avgYearKm = Math.round(odomDist / months * 12);
-            }
+            avgYearKm = Math.round((odomDist > allDist * 1.5 && odomDist > 5000
+              ? odomDist : allDist > 0 ? allDist : odomDist) / months * 12);
           } else if (allDist > 0) {
             avgYearKm = Math.round(allDist / months * 12);
           }
+          if (avgYearKm < 5000) avgYearKm = 50000;
         }
-      }
-      // Санитарная проверка: если получилось совсем мало — берём из настроек
-      if (avgYearKm < 5000) {
-        var hc = readCache('home');
-        if (hc && hc.data && hc.data.distance) {
-          var totalKm = parseFloat(String(hc.data.distance).replace(/\s/g,''));
-          if (!isNaN(totalKm) && firstDate) {
-            var monthsTotal = (new Date()-firstDate)/(1000*60*60*24*30.4);
-            if (monthsTotal > 1) avgYearKm = Math.round(totalKm/monthsTotal*12);
-          }
-        }
-        if (avgYearKm < 5000) avgYearKm = 50000; // абсолютный fallback
       }
     }
   } catch(e) {}
 
-  // ── Среднее за год по статьям (кроме топлива и страховки) ───────────────────
-  // Берём из byYear: сервис + тюнинг + налоги — среднее за последние 2 полных года
   var byYear = tcoData.byYear || {};
   var curYear = new Date().getFullYear();
-  var fullYears = Object.keys(byYear).map(Number).filter(function(y){ return y < curYear; }).sort().slice(-2);
-
-  var avgSvcYear    = 0; // сервис
-  var avgTuningYear = 0; // тюнинг
-  var avgTaxesYear  = 0; // налоги+штрафы+прочее
-  if (fullYears.length > 0) {
-    fullYears.forEach(function(y) {
+  var fullYears = Object.keys(byYear).map(Number)
+    .filter(function(y){ return y < curYear; }).sort().slice(-2);
+  var avgSvc = 0, avgTun = 0, avgTax = 0;
+  if (fullYears.length) {
+    fullYears.forEach(function(y){
       var yd = byYear[y] || {};
-      avgSvcYear    += (yd.service   || 0);
-      avgTuningYear += (yd.tuning    || 0);
-      avgTaxesYear  += ((yd.taxes||0) + (yd.penalties||0) + (yd.other||0));
+      avgSvc += yd.service || 0;
+      avgTun += yd.tuning || 0;
+      avgTax += (yd.taxes||0) + (yd.penalties||0) + (yd.other||0);
     });
-    avgSvcYear    /= fullYears.length;
-    avgTuningYear /= fullYears.length;
-    avgTaxesYear  /= fullYears.length;
+    avgSvc /= fullYears.length;
+    avgTun /= fullYears.length;
+    avgTax /= fullYears.length;
   }
-
-  // Стоимость 1 км по статьям (зависят от пробега)
-  var svcPerKm    = avgYearKm > 0 ? avgSvcYear    / avgYearKm : 0;
-  var tuningPerKm = avgYearKm > 0 ? avgTuningYear / avgYearKm : 0;
-  var taxesPerKm  = avgYearKm > 0 ? avgTaxesYear  / avgYearKm : 0;
-  var nonFuelPerKm = svcPerKm + tuningPerKm + taxesPerKm; // всё кроме топлива и страховки
-
-  // ── Страховка — фиксированная, не зависит от пробега ─────────────────────────
-  var insPerYear = tcoData.lastInsuranceCost || 0;
-  var insPerWeek = insPerYear / 52;
-  var insPerMonth = insPerYear / 12;
-
-  var fmt  = function(v){ return Math.round(v).toLocaleString('ru'); };
-  var fmt2 = function(v){ return v.toFixed(2); };
-
-  return '<div id="cushionNav">' + _buildCushionNav('week', 0) + '</div>'+
-      '<div id="dynCushionBody">'+
-        _dynCushionBody('week', 0, fuelCostPerKm, nonFuelPerKm, svcPerKm, tuningPerKm, taxesPerKm, insPerWeek, insPerMonth, ccy, fmt, fmt2)+
-      '</div>'+
-      '<div style="font-size:11px;color:var(--text3);padding-top:8px;border-top:0.5px solid var(--sep);margin-top:8px">'+
-        '* Пробег из журнала · страховка '+fmt(insPerYear)+' '+ccy+'/год (фикс.)'+
-      '</div>';
+  return {
+    fuelPerKm: fuelPerKm,
+    svcPerKm: avgYearKm > 0 ? avgSvc / avgYearKm : 0,
+    tuningPerKm: avgYearKm > 0 ? avgTun / avgYearKm : 0,
+    taxesPerKm: avgYearKm > 0 ? avgTax / avgYearKm : 0,
+    insPerYear: tcoData.lastInsuranceCost || 0
+  };
 }
 
-// ── Навигатор периодов финансовой подушки ─────────────────────────────────
-
-function _buildCushionNav(type, offset) {
-  var types = [
-    {id:'week',    label:'Нед.'},
-    {id:'month',   label:'Мес.'},
-    {id:'quarter', label:'Кварт.'},
-    {id:'year',    label:'Год'},
-  ];
-  var label = _cushionPeriodLabel(type, offset);
-  var tabs = types.map(function(t) {
-    return '<div class="chip'+(t.id===type?' active':'')+'" onclick="_cushionSetType(\''+t.id+'\')" style="padding:5px 12px">'+t.label+'</div>';
-  }).join('');
-  return '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:6px">' +
-    '<div class="chips" style="margin:0;flex-wrap:nowrap">'+tabs+'</div>' +
-    '</div>' +
-    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">' +
-      '<button onclick="_cushionShift(-1)" style="background:var(--grouped);border:0.5px solid var(--sep);border-radius:8px;padding:6px 14px;font-size:13px;color:var(--text);cursor:pointer">‹</button>' +
-      '<div style="font-size:13px;font-weight:600;color:var(--text);text-align:center;flex:1;padding:0 8px">'+label+'</div>' +
-      '<button onclick="_cushionShift(1)" '+(offset>=0?'disabled style="opacity:0.28;cursor:default;':'style="')+'background:var(--grouped);border:0.5px solid var(--sep);border-radius:8px;padding:6px 14px;font-size:13px;color:var(--text);cursor:pointer">›</button>' +
-    '</div>';
+function _cushionRange(type, offset) {
+  var now = new Date(), from, to;
+  if (type === 'week') {
+    from = getWeekStart(now, -offset);
+    to = new Date(from); to.setDate(to.getDate() + 6);
+  } else if (type === 'month') {
+    from = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    to = new Date(from.getFullYear(), from.getMonth() + 1, 0);
+  } else if (type === 'quarter') {
+    var totalQ = now.getFullYear() * 4 + Math.floor(now.getMonth() / 3) + offset;
+    var qYear = Math.floor(totalQ / 4), qNum = totalQ % 4;
+    from = new Date(qYear, qNum * 3, 1);
+    to = new Date(qYear, qNum * 3 + 3, 0);
+  } else if (type === 'half') {
+    var totalH = now.getFullYear() * 2 + Math.floor(now.getMonth() / 6) + offset;
+    var hYear = Math.floor(totalH / 2), hNum = totalH % 2;
+    from = new Date(hYear, hNum * 6, 1);
+    to = new Date(hYear, hNum * 6 + 6, 0);
+  } else {
+    var yr = now.getFullYear() + offset;
+    from = new Date(yr, 0, 1);
+    to = new Date(yr, 11, 31);
+  }
+  to.setHours(23, 59, 59, 999);
+  return {from: from, to: to};
 }
 
 function _cushionPeriodLabel(type, offset) {
   var now = new Date();
   if (type === 'week') {
-    var ws = getWeekStart(now, -offset);
-    var we = new Date(ws); we.setDate(ws.getDate()+6);
-    var mn = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
-    var f = function(d){ return d.getDate()+' '+mn[d.getMonth()]; };
-    return f(ws)+' — '+f(we)+' '+we.getFullYear();
+    var r = _cushionRange(type, offset);
+    var mn = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+    if (r.from.getMonth() === r.to.getMonth()) {
+      return r.from.getDate() + '–' + r.to.getDate() + ' ' + mn[r.to.getMonth()] + ' ' + r.to.getFullYear();
+    }
+    return r.from.getDate() + ' ' + mn[r.from.getMonth()] + ' – ' +
+      r.to.getDate() + ' ' + mn[r.to.getMonth()] + ' ' + r.to.getFullYear();
   }
   if (type === 'month') {
-    var d = new Date(now.getFullYear(), now.getMonth()+offset, 1);
+    var d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
     var months = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-    return months[d.getMonth()]+' '+d.getFullYear();
+    return months[d.getMonth()] + ' ' + d.getFullYear();
   }
   if (type === 'quarter') {
-    var totalQ = (now.getFullYear()*4 + Math.floor(now.getMonth()/3)) + offset;
-    var qYear = Math.floor(totalQ/4);
-    var qNum  = totalQ % 4 + 1;
-    return 'Q'+qNum+' '+qYear;
+    var totalQ = now.getFullYear() * 4 + Math.floor(now.getMonth() / 3) + offset;
+    return (totalQ % 4 + 1) + ' квартал ' + Math.floor(totalQ / 4);
   }
-  if (type === 'year') {
-    return String(now.getFullYear()+offset);
+  if (type === 'half') {
+    var totalH = now.getFullYear() * 2 + Math.floor(now.getMonth() / 6) + offset;
+    return (totalH % 2 + 1) + ' полугодие ' + Math.floor(totalH / 2);
   }
-  return '';
+  return (now.getFullYear() + offset) + ' год';
 }
 
-function _cushionSetType(type) {
-  window._cushionType   = type;
-  window._cushionOffset = 0;
-  _cushionRedraw();
-}
-
-function _cushionShift(dir) {
-  var next = (window._cushionOffset||0) + dir;
-  if (next > 0) return;
-  window._cushionOffset = next;
-  _cushionRedraw();
-}
-
-function _cushionRedraw() {
-  var type   = window._cushionType   || 'week';
-  var offset = window._cushionOffset || 0;
-  var nav  = document.getElementById('cushionNav');
-  var body = document.getElementById('dynCushionBody');
-  if (nav) nav.innerHTML = _buildCushionNav(type, offset);
-  if (!body) return;
-  var td = window._tcoData; var cy = window._tcoCcy||'zł';
-  if (!td) return;
-  var THRESHOLD=4.0, fc=readCache('fuel');
-  if (!fc||!fc.data) return;
-  var fd=fc.data;
-  var gasD=fd.filter(function(e){return (e.fuelType||'').toLowerCase().includes('газ')&&parseFloat(e.fuelConsumption)>0;});
-  var extraD=fd.filter(function(e){var t=(e.fuelType||'').toLowerCase();var c=parseFloat(e.fuelConsumption);return(t.includes('бензин')||t.includes('petrol'))&&c>0&&c<THRESHOLD;});
-  var l5g=gasD.slice(-5),l5e=extraD.slice(-5);
-  var agc=l5g.length?l5g.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5g.length:null;
-  var agp=(function(){var p=l5g.filter(function(e){return parseFloat(e.pricePerLiter)>0;});return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:null;})();
-  var aec=l5e.length?l5e.reduce(function(s,e){return s+parseFloat(e.fuelConsumption);},0)/l5e.length:0;
-  var aep=(function(){var p=l5e.filter(function(e){return parseFloat(e.pricePerLiter)>0;});return p.length?p.reduce(function(s,e){return s+(parseFloat(e.pricePerLiter)||0);},0)/p.length:0;})();
-  var fuelPerKm=(agc&&agp)?(agc*agp+aec*aep)/100:0;
-  var allDist=fd.reduce(function(s,e){return s+(parseFloat(e.distance)||0);},0);
-  var firstDate=fd.reduce(function(mn,e){var d=parseCustomDate(e.date);return(!mn||d<mn)?d:mn;},null);
-  var lastDateR=fd.reduce(function(mx,e){var d=parseCustomDate(e.date);return(!mx||d>mx)?d:mx;},null);
-  var avgYearKm=50000;
-  if(firstDate&&lastDateR){
-    var mo=(lastDateR-firstDate)/(1000*60*60*24*30.4);
-    if(mo>1){
-      var withM=fd.filter(function(e){return parseFloat(String(e.mileage||'').replace(/\s/g,''))>0;});
-      if(withM.length>=2){
-        withM.sort(function(a,b){return parseCustomDate(a.date)-parseCustomDate(b.date);});
-        var km1=parseFloat(String(withM[0].mileage).replace(/\s/g,'')),km2=parseFloat(String(withM[withM.length-1].mileage).replace(/\s/g,''));
-        var oDist=km2-km1;
-        avgYearKm=Math.round((oDist>allDist*1.5&&oDist>5000?oDist:allDist>0?allDist:oDist)/mo*12);
-      } else if(allDist>0){ avgYearKm=Math.round(allDist/mo*12); }
-      if(avgYearKm<5000) avgYearKm=50000;
-    }
-  }
-  var byY=td.byYear||{},curY=new Date().getFullYear();
-  var fullY=Object.keys(byY).map(Number).filter(function(y){return y<curY;}).sort().slice(-2);
-  var avgSvc=0,avgTun=0,avgTax=0;
-  if(fullY.length){fullY.forEach(function(y){var yd=byY[y]||{};avgSvc+=(yd.service||0);avgTun+=(yd.tuning||0);avgTax+=((yd.taxes||0)+(yd.penalties||0)+(yd.other||0));});avgSvc/=fullY.length;avgTun/=fullY.length;avgTax/=fullY.length;}
-  var svcPKm=avgYearKm>0?avgSvc/avgYearKm:0,tunPKm=avgYearKm>0?avgTun/avgYearKm:0,taxPKm=avgYearKm>0?avgTax/avgYearKm:0;
-  var ins=td.lastInsuranceCost||0;
-  var fmt=function(v){return Math.round(v).toLocaleString('ru');};
-  var fmt2=function(v){return v.toFixed(2);};
-  body.innerHTML=_dynCushionBody(type,offset,fuelPerKm,svcPKm+tunPKm+taxPKm,svcPKm,tunPKm,taxPKm,ins/52,ins/12,cy,fmt,fmt2);
-}
-
-// Инициализирует сегмент Минимум / По пробегу
-function _initCushionSeg() {
-  window._cushionType   = window._cushionType   || 'week';
-  window._cushionOffset = window._cushionOffset || 0;
-  document.querySelectorAll('#cushionSeg .ios-seg-btn').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      document.querySelectorAll('#cushionSeg .ios-seg-btn').forEach(function(b){b.classList.remove('active');});
-      this.classList.add('active');
-      var seg=this.dataset.cseg;
-      var minPane=document.getElementById('cushionMinPane');
-      var mileagePane=document.getElementById('cushionMileagePane');
-      if(minPane)     minPane.style.display    =seg==='min'    ?'block':'none';
-      if(mileagePane) mileagePane.style.display=seg==='mileage'?'block':'none';
-    });
-  });
-}
-
-function _refreshCushionChips(tcoData, ccy, activePeriod) {
-  window._tcoData       = tcoData;
-  window._tcoCcy        = ccy;
-  window._cushionType   = window._cushionType || activePeriod || 'week';
-  window._cushionOffset = window._cushionOffset || 0;
-}
-
-function _dynCushionBody(period, offset, fuelPerKm, nonFuelPerKm, svcPerKm, tuningPerKm, taxesPerKm, insPerWeek, insPerMonth, ccy, fmt, fmt2) {
+function _cushionKm(type, offset) {
   var km = 0;
   try {
     var fc = readCache('fuel');
     if (fc && fc.data && Array.isArray(fc.data)) {
-      var now = new Date();
-      var dateFrom, dateTo;
-      if (period === 'week') {
-        dateFrom = getWeekStart(now, -offset);
-        dateTo   = new Date(dateFrom); dateTo.setDate(dateTo.getDate()+6); dateTo.setHours(23,59,59,999);
-      } else if (period === 'month') {
-        var d = new Date(now.getFullYear(), now.getMonth()+offset, 1);
-        dateFrom = d;
-        dateTo   = new Date(d.getFullYear(), d.getMonth()+1, 0); dateTo.setHours(23,59,59,999);
-      } else if (period === 'quarter') {
-        var totalQ = (now.getFullYear()*4 + Math.floor(now.getMonth()/3)) + offset;
-        var qYear  = Math.floor(totalQ/4);
-        var qNum   = totalQ % 4;
-        dateFrom = new Date(qYear, qNum*3, 1);
-        dateTo   = new Date(qYear, qNum*3+3, 0); dateTo.setHours(23,59,59,999);
-      } else if (period === 'year') {
-        var yr = now.getFullYear()+offset;
-        dateFrom = new Date(yr, 0, 1);
-        dateTo   = new Date(yr, 11, 31); dateTo.setHours(23,59,59,999);
-      } else {
-        dateFrom = getWeekStart(now, 0);
-        dateTo   = new Date(dateFrom); dateTo.setDate(dateTo.getDate()+6); dateTo.setHours(23,59,59,999);
-      }
+      var r = _cushionRange(type, offset);
       km = fc.data
-        .filter(function(e){ return isDateInRange(e.date, dateFrom, dateTo); })
-        .reduce(function(s,e){ return s+(parseFloat(e.distance)||0); }, 0);
+        .filter(function(e){ return isDateInRange(e.date, r.from, r.to); })
+        .reduce(function(s,e){ return s + (parseFloat(e.distance) || 0); }, 0);
     }
   } catch(e) {}
-  km = Math.round(km);
-
-  var insFixed;
-  if (period==='week')    insFixed=Math.round(insPerWeek);
-  else if(period==='month')   insFixed=Math.round(insPerMonth);
-  else if(period==='quarter') insFixed=Math.round(insPerMonth*3);
-  else if(period==='year')    insFixed=Math.round(insPerMonth*12);
-  else insFixed=Math.round(insPerWeek);
-
-  // Остальные статьи — от пробега
-  var fuelAmt   = Math.round(km * fuelPerKm);
-  var svcAmt    = Math.round(km * svcPerKm);
-  var tuningAmt = Math.round(km * tuningPerKm);
-  var taxesAmt  = Math.round(km * taxesPerKm);
-  var nonFuelAmt = svcAmt + tuningAmt + taxesAmt;
-
-  var withFuel = fuelAmt + nonFuelAmt + insFixed;
-  var noFuel   = nonFuelAmt + insFixed;
-
-  if (km === 0 && insFixed === 0) {
-    return '<div style="text-align:center;padding:16px 0;color:var(--text2);font-size:13px">'+
-      'Нет данных о пробеге за выбранный период.<br>'+
-      '<span style="font-size:11px">Заполняйте поле «Расстояние» при добавлении заправок.</span>'+
-    '</div>';
-  }
-
-  return '<div style="font-size:13px;color:var(--text2);margin-bottom:12px">'+
-      'Пробег: <b style="color:var(--text)">'+fmt(km)+' км</b>'+
-      (insFixed>0?' · страховка (фикс.): <b style="color:var(--text)">'+fmt(insFixed)+' '+ccy+'</b>':'')+
-    '</div>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">'+
-      '<div style="background:var(--accent-bg);border-radius:12px;padding:12px;text-align:center">'+
-        '<div style="font-size:10px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">С топливом</div>'+
-        '<div style="font-size:24px;font-weight:700;color:var(--text);letter-spacing:-0.5px;font-family:var(--font-r);line-height:1">'+fmt(withFuel)+'</div>'+
-        '<div style="font-size:12px;color:var(--accent);margin-top:2px">'+ccy+'</div>'+
-      '</div>'+
-      '<div style="background:var(--green-bg);border-radius:12px;padding:12px;text-align:center">'+
-        '<div style="font-size:10px;font-weight:600;color:var(--green);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Без топлива</div>'+
-        '<div style="font-size:24px;font-weight:700;color:var(--text);letter-spacing:-0.5px;font-family:var(--font-r);line-height:1">'+fmt(noFuel)+'</div>'+
-        '<div style="font-size:12px;color:var(--green);margin-top:2px">'+ccy+'</div>'+
-      '</div>'+
-    '</div>'+
-    '<div style="border-top:0.5px solid var(--sep);padding-top:10px">'+
-      (fuelAmt>0?'<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px">'+
-        '<span style="color:var(--text2);display:flex;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#FF9500;margin-right:6px"></span>Топливо <span style="font-size:11px;color:var(--text3);margin-left:2px">('+fmt(km)+' км)</span></span>'+
-        '<span style="font-weight:600;color:var(--text)">'+fmt(fuelAmt)+' '+ccy+'</span></div>':'')+
-      (svcAmt>0?'<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px">'+
-        '<span style="color:var(--text2);display:flex;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#007AFF;margin-right:6px"></span>Сервис</span>'+
-        '<span style="font-weight:600;color:var(--text)">'+fmt(svcAmt)+' '+ccy+'</span></div>':'')+
-      (tuningAmt>0?'<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px">'+
-        '<span style="color:var(--text2);display:flex;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#5856D6;margin-right:6px"></span>Тюнинг</span>'+
-        '<span style="font-weight:600;color:var(--text)">'+fmt(tuningAmt)+' '+ccy+'</span></div>':'')+
-      (taxesAmt>0?'<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px">'+
-        '<span style="color:var(--text2);display:flex;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#30B0C7;margin-right:6px"></span>Налоги и штрафы</span>'+
-        '<span style="font-weight:600;color:var(--text)">'+fmt(taxesAmt)+' '+ccy+'</span></div>':'')+
-      (insFixed>0?'<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px">'+
-        '<span style="color:var(--text2);display:flex;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#34C759;margin-right:6px"></span>Страховка <span style="font-size:11px;color:var(--text3);margin-left:2px">(фикс.)</span></span>'+
-        '<span style="font-weight:600;color:var(--text)">'+fmt(insFixed)+' '+ccy+'</span></div>':'')+
-    '</div>';
+  return Math.round(km);
 }
 
-
-function _buildSavingsCard(data, ccy) {
-  var _tcoLay = getTcoLayout();
-  var _cushionItem = _tcoLay.find(function(x){ return x.id === 'cushion'; });
-  if (_cushionItem && !_cushionItem.enabled) return '';
-
-  var ins  = data.lastInsuranceCost || 0;
-  var svc  = data.avgServicePerYear || 0;
-  var insY = data.lastInsuranceYear || '';
-  if (!ins && !svc) return '';
-
-  var yearTotal = ins + svc;
-  var perMonth  = Math.round(yearTotal / 12);
-  var perWeek   = Math.round(yearTotal / 52);
-  var fmt = function(v){ return Math.round(v).toLocaleString('ru'); };
-  var noteYear = insY || (new Date().getFullYear() - 1);
-
-  // Вкладка «Минимум»
-  var minContent =
-    '<div style="display:flex;gap:8px;margin-bottom:14px">'+
-      '<div style="flex:1;background:var(--green-bg);border-radius:12px;padding:12px;text-align:center">'+
-        '<div style="font-size:11px;color:var(--green);font-weight:600;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:4px">В неделю</div>'+
-        '<div style="font-size:26px;font-weight:700;color:var(--green);letter-spacing:-1px">'+fmt(perWeek)+'</div>'+
-        '<div style="font-size:12px;color:var(--green)">'+ccy+'</div>'+
-      '</div>'+
-      '<div style="flex:1;background:var(--accent-bg);border-radius:12px;padding:12px;text-align:center">'+
-        '<div style="font-size:11px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:4px">В месяц</div>'+
-        '<div style="font-size:26px;font-weight:700;color:var(--accent);letter-spacing:-1px">'+fmt(perMonth)+'</div>'+
-        '<div style="font-size:12px;color:var(--accent)">'+ccy+'</div>'+
-      '</div>'+
-    '</div>'+
-    '<div style="border-top:0.5px solid var(--sep);padding-top:12px">'+
-      (ins?'<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:14px">'+
-        '<span style="color:var(--text2);display:flex;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#34C759;margin-right:6px"></span>Страховка</span>'+
-        '<span style="font-weight:600;color:var(--text)">'+fmt(ins)+' '+ccy+'/год</span></div>':'')+
-      (svc?'<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:14px">'+
-        '<span style="color:var(--text2);display:flex;align-items:center"><span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#007AFF;margin-right:6px"></span>Обслуживание</span>'+
-        '<span style="font-weight:600;color:var(--text)">'+fmt(svc)+' '+ccy+'/год</span></div>':'')+
-      '<div style="font-size:11px;color:var(--text3);padding-top:6px">'+
-        'Данные за '+noteYear+' г. · минимум без топлива'+
-      '</div>'+
-    '</div>';
-
-  // Вкладка «По пробегу» — контент из _buildDynamicCushion без внешней обёртки
-  var mileageContent = _buildDynamicCushionInner(data, ccy);
-
-  return '<div class="slbl" style="margin-top:10px">Финансовая подушка</div>'+
-    '<div class="group" style="padding:16px">'+
-      // Сегмент
-      '<div style="display:flex;justify-content:center;margin-bottom:16px">'+
-        '<div class="ios-seg" id="cushionSeg">'+
-          '<div class="ios-seg-btn active" data-cseg="min">Минимум</div>'+
-          '<div class="ios-seg-btn" data-cseg="mileage">По пробегу</div>'+
-        '</div>'+
-      '</div>'+
-      '<div id="cushionMinPane">'+minContent+'</div>'+
-      '<div id="cushionMileagePane" style="display:none">'+mileageContent+'</div>'+
-    '</div>';
+function _cushionInsFixed(type, insPerYear) {
+  if (type === 'week') return Math.round(insPerYear / 52);
+  if (type === 'month') return Math.round(insPerYear / 12);
+  if (type === 'quarter') return Math.round(insPerYear / 12 * 3);
+  if (type === 'half') return Math.round(insPerYear / 12 * 6);
+  return Math.round(insPerYear);
 }
 
-function _updateTcoStats() {
-  var data    = window._tcoData || {};
-  var ccy     = window._tcoCcy  || 'zł';
-  var yearSel = window._activeTcoYear || 'all';
-  var byYear  = data.byYear || {};
-  var fmt     = function(v){ return Math.round(v).toLocaleString('ru'); };
-
-  // ── Данные за период ─────────────────────────────────────
-  var cat, total;
-  if (yearSel === 'all') {
-    cat   = data.categories || {};
-    total = data.totalCost  || 0;
-  } else {
-    var yd = byYear[yearSel] || {};
-    // byYear теперь содержит разбивку страховки/налогов/штрафов по годам
-    cat = {
-      fuel:       yd.fuel       || 0,
-      service:    yd.service    || 0,
-      tuning:     yd.tuning     || 0,
-      insurance:  yd.insurance  || 0,
-      taxes:      yd.taxes      || 0,
-      penalties:  yd.penalties  || 0,
-      other:      yd.other      || 0,
-      fines:      yd.fines      || 0,
-    };
-    total = yd.total || 0;
-  }
-
-  // Категории для донат + прогресс-баров
-  var chartCats = [
-    {name:'Топливо',      value:cat.fuel      ||0, color:'#FF9500'},
-    {name:'Обслуживание', value:cat.service   ||0, color:'#007AFF'},
-    {name:'Тюнинг',       value:cat.tuning    ||0, color:'#5856D6'},
-    {name:'Страховка',    value:cat.insurance ||0, color:'#34C759'},
-    {name:'Налоги',       value:cat.taxes     ||0, color:'#30B0C7'},
-    {name:'Штрафы',       value:cat.penalties ||0, color:'#FF3B30'},
-    {name:'Прочее',       value:cat.other     ||0, color:'#8E8E93'},
-  ].filter(function(c){ return c.value > 0.5; });
-
-  // ── Тренд ────────────────────────────────────────────────
-  var trendHTML = '—';
-  if (yearSel !== 'all') {
-    var prevYd = byYear[parseInt(yearSel)-1];
-    if (prevYd && prevYd.total > 0) {
-      var p = Math.round(((total-prevYd.total)/prevYd.total)*100);
-      trendHTML = '<span class="'+(p>0?'trend-up':'trend-down')+'">'+(p>0?'↑':'↓')+Math.abs(p)+'%</span> к '+(parseInt(yearSel)-1)+' году';
-    }
-  } else {
-    var allYrs = Object.keys(byYear).map(Number).sort();
-    if (allYrs.length >= 2) {
-      var last2 = allYrs.slice(-2);
-      var t0=byYear[last2[0]].total||0, t1=byYear[last2[1]].total||0;
-      if (t0>0){var p2=Math.round(((t1-t0)/t0)*100);trendHTML='<span class="'+(p2>0?'trend-up':'trend-down')+'">'+(p2>0?'↑':'↓')+Math.abs(p2)+'%</span> к '+last2[0]+' году';}
-    }
-  }
-
-  var countYears  = Object.keys(byYear).length || 1;
-  var monthsOwned = Math.max(1, Object.keys(data.monthlyByYear||{}).length || countYears*12);
-  var perYearAvg  = yearSel==='all' ? total/monthsOwned*12 : total;
-  var periodLabel = yearSel==='all' ? 'за всё время' : 'за '+yearSel+' год';
-  var topCat      = chartCats.length ? chartCats.reduce(function(mx,c){return c.value>mx.value?c:mx;},chartCats[0]) : null;
-  var fuelPct     = total>0 ? (cat.fuel||0)/total*100 : 0;
-
-  var allYearsArr = Object.keys(byYear).map(Number).sort().map(function(y){
-    var yd=byYear[y];
-    return {year:y,total:yd.total||0,fuel:yd.fuel||0,service:yd.service||0,
-            insurance:yd.insurance||0,taxes:yd.taxes||0,penalties:yd.penalties||0,
-            tuning:yd.tuning||0,other:yd.other||0};
-  });
-
-  // ── Прогресс-бары ────────────────────────────────────────
-  var _catIcons={'Топливо':'<path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M3 22h18"/>','Обслуживание':'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>','Тюнинг':'<polygon points="12 2 15 9 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 9"/>','Страховка':'<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/>','Налоги':'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>','Штрафы':'<circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>','Прочее':'<circle cx="12" cy="12" r="9"/>'};
-  var progs = chartCats.map(function(c){
-    var p=total>0?(c.value/total*100):0;
-    return '<div class="tco-prog">'+
-      '<div class="tco-prog-head">'+
-        '<span style="color:'+c.color+';display:flex"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'+(_catIcons[c.name]||'<circle cx="12" cy="12" r="9"/>')+'</svg></span>'+
-        '<span class="tco-prog-name">'+c.name+'</span>'+
-        '<span class="tco-prog-val" style="color:#111;font-weight:700">'+fmt(c.value)+' '+ccy+'</span>'+
-        '<span class="tco-prog-pct">'+p.toFixed(1)+'%</span>'+
-      '</div>'+
-      '<div class="tco-prog-track"><div class="tco-prog-fill" style="width:'+p.toFixed(1)+'%;background:'+c.color+'"></div></div>'+
-    '</div>';
-  }).join('');
-
-  // ── Инсайт ───────────────────────────────────────────────
-  var insight = topCat
-    ? 'Главная статья — <b>'+topCat.name+'</b> ('+(topCat.value/total*100).toFixed(0)+'%). '+(fuelPct>50?'ГБО помогает снизить долю топлива.':'')
-    : '';
-
-  var el=document.getElementById('tcoStatsArea');
-  if(el){
-    // Обновляем hero при смене года
-    var heroBlock = document.getElementById('tcoHeroBlock');
-    if (heroBlock) {
-      heroBlock.outerHTML = _buildTcoHero(data, ccy, yearSel);
-    }
-
-    var tcoLayout = getTcoLayout();
-    var isOn = function(id){ var item=tcoLayout.find(function(x){return x.id===id;}); return !item||item.enabled; };
-
-    var filteredHtml = '';
-
-    if (isOn('cards')) {
-      // Расходы без топлива за период
-      var noFuelTotal = total - (cat.fuel || 0);
-      var noFuelPerYearAvg = yearSel==='all' ? noFuelTotal/monthsOwned*12 : noFuelTotal;
-
-      filteredHtml +=
-        '<div class="stat-cards-row">'+
-          '<div class="stat-card-ios"><div class="sc-label">В месяц</div><div class="sc-value">'+fmt(Math.round(perYearAvg/12))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">среднее за '+monthsOwned+' мес.</div></div>'+
-          '<div class="stat-card-ios"><div class="sc-label">'+new Date().toLocaleDateString('ru-RU',{month:'long'})+'</div><div class="sc-value">'+fmt((data.monthlyByYear||{})[new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0')]||0)+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">текущий месяц</div></div>'+
-        '</div>'+
-        '<div class="stat-cards-row">'+
-          '<div class="stat-card-ios"><div class="sc-label">В неделю</div><div class="sc-value">'+fmt(Math.round(perYearAvg/52))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">среднее · все расходы</div></div>'+
-          '<div class="stat-card-ios"><div class="sc-label">Тренд</div><div class="sc-value" style="font-size:18px">'+trendHTML+'</div><div class="sc-sub">год к году</div></div>'+
-        '</div>'+
-        '<div class="stat-cards-row">'+
-          '<div class="stat-card-ios"><div class="sc-label">Без топлива / нед.</div><div class="sc-value">'+fmt(Math.round(noFuelPerYearAvg/52))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">сервис + страховка</div></div>'+
-          '<div class="stat-card-ios"><div class="sc-label">Без топлива / мес.</div><div class="sc-value">'+fmt(Math.round(noFuelPerYearAvg/12))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">сервис + страховка</div></div>'+
-        '</div>';
-    }
-
-    if (isOn('chart'))
-      filteredHtml +=
-        '<div class="slbl">График расходов</div>'+
-        '<div class="group" style="padding:0">'+
-          '<div style="display:flex;border-bottom:0.5px solid var(--sep);padding:10px 16px 0;gap:0">'+
-            '<button id="tcoSegMon" onclick="_tcoSegSwitch(\'mon\')" style="flex:1;padding:7px 0;font-size:13px;font-weight:600;border:none;background:none;cursor:pointer;border-bottom:2px solid var(--accent);color:var(--accent)">По месяцам</button>'+
-            '<button id="tcoSegYr"  onclick="_tcoSegSwitch(\'yr\')"  style="flex:1;padding:7px 0;font-size:13px;font-weight:500;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;color:var(--text2)">По годам</button>'+
-          '</div>'+
-          '<div id="tcoChartArea" style="padding:14px 12px 10px">'+_buildTcoMonthlyChart(data,yearSel,ccy)+'</div>'+
-        '</div>';
-
-    if (isOn('dist'))
-      filteredHtml +=
-        '<div class="slbl">По категориям</div>'+
-        '<div class="group" style="padding:0">'+
-          '<div style="display:flex;border-bottom:0.5px solid var(--sep);padding:10px 16px 0;gap:0">'+
-            '<button id="tcoSegDonut" onclick="_tcoDistSwitch(\'donut\')" style="flex:1;padding:7px 0;font-size:13px;font-weight:600;border:none;background:none;cursor:pointer;border-bottom:2px solid var(--accent);color:var(--accent)">Диаграмма</button>'+
-            '<button id="tcoSegBars"  onclick="_tcoDistSwitch(\'bars\')"  style="flex:1;padding:7px 0;font-size:13px;font-weight:500;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;color:var(--text2)">Детализация</button>'+
-          '</div>'+
-          '<div id="tcoDistArea" style="padding:16px">'+buildDonutChart(chartCats,total)+'</div>'+
-        '</div>';
-
-    if (isOn('insurance'))
-      filteredHtml += Object.keys(data.insuranceByYear||{}).length>0
-        ? '<div class="slbl">Страховка по годам</div><div class="group" style="padding:0">'+_buildInsuranceRows(data.insuranceByYear,ccy)+'</div>' : '';
-
-    if (isOn('yearcomp'))
-      filteredHtml += allYearsArr.length>1
-        ? '<div class="slbl">Год к году</div><div class="group" style="padding:0">'+_buildTcoYearCompare(allYearsArr,ccy,byYear)+'</div>' : '';
-
-    if (isOn('insight'))
-      filteredHtml += insight
-        ? '<div class="tco-insight"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><span>'+insight+'</span></div>' : '';
-
-    el.innerHTML=filteredHtml;
-    // Сохраняем данные для переключателей
-    window._tcoChartCats = chartCats;
-    window._tcoChartTotal = total;
-    window._tcoChartProgs = progs;
-    window._tcoAllYears = allYearsArr;
-    _initTcoBarClicks();
-    // Восстанавливаем активный сегмент
-    if(window._tcoDistSeg==='bars') _tcoDistSwitch('bars');
-    if(window._tcoChartSeg==='yr')  _tcoSegSwitch('yr');
-  }
+function _cushionRow(name, val, ccy, color) {
+  return '<div class="cushion-row"><span>' +
+    '<span class="cushion-dot" style="background:' + color + '"></span>' + name + '</span>' +
+    '<b>' + _fFmt(Math.round(val)) + ' ' + ccy + '</b></div>';
 }
 
-// Переключает сегмент "По месяцам / По годам"
-function _tcoSegSwitch(seg) {
-  window._tcoChartSeg = seg;
-  var monBtn = document.getElementById('tcoSegMon');
-  var yrBtn  = document.getElementById('tcoSegYr');
-  var area   = document.getElementById('tcoChartArea');
-  if(!monBtn||!yrBtn||!area) return;
+function _buildCushionBody() {
+  var data = window._tcoData || {};
+  var ccy = window._tcoCcy || 'zł';
+  var mode = window._cushionMode || 'mileage';
+  var type = window._cushionType || 'week';
+  var offset = window._cushionOffset || 0;
+  var per = CUSHION_PERIODS.filter(function(p){ return p.id === type; })[0] || CUSHION_PERIODS[0];
 
-  var activeStyle   = 'flex:1;padding:7px 0;font-size:13px;font-weight:600;border:none;background:none;cursor:pointer;border-bottom:2px solid var(--accent);color:var(--accent)';
-  var inactiveStyle = 'flex:1;padding:7px 0;font-size:13px;font-weight:500;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;color:var(--text2)';
+  var segHTML = '<div class="ios-seg cushion-seg" id="cushionModeSeg">' +
+    '<div class="ios-seg-btn' + (mode === 'min' ? ' active' : '') + '" data-cmode="min">Минимум</div>' +
+    '<div class="ios-seg-btn' + (mode === 'mileage' ? ' active' : '') + '" data-cmode="mileage">По пробегу</div></div>' +
+    '<div class="ios-seg cushion-seg" id="cushionPeriodSeg">' +
+    CUSHION_PERIODS.map(function(p){
+      return '<div class="ios-seg-btn' + (p.id === type ? ' active' : '') + '" data-ctype="' + p.id + '">' + p.label + '</div>';
+    }).join('') + '</div>';
 
-  if(seg==='mon') {
-    monBtn.style.cssText=activeStyle; yrBtn.style.cssText=inactiveStyle;
-    area.innerHTML = _buildTcoMonthlyChart(window._tcoData, window._activeTcoYear||'all', window._tcoCcy||'zł');
-  } else {
-    yrBtn.style.cssText=activeStyle; monBtn.style.cssText=inactiveStyle;
-    area.innerHTML = window._tcoAllYears && window._tcoAllYears.length > 0
-      ? '<div style="padding:4px 0">'+_buildTcoBarChart(window._tcoAllYears, window._tcoCcy||'zł', parseInt(window._activeTcoYear)||0)+'</div>'
-      : '<div class="empty-state" style="padding:20px 0">Нет данных</div>';
-    _initTcoBarClicks();
+  if (mode === 'min') {
+    var ins = data.lastInsuranceCost || 0;
+    var svc = data.avgServicePerYear || 0;
+    var yearTotal = ins + svc;
+    var div = type === 'week' ? 52 : type === 'month' ? 12 : type === 'quarter' ? 4 : type === 'half' ? 2 : 1;
+    var perLabel = {week:'откладывать каждую неделю', month:'откладывать каждый месяц',
+      quarter:'откладывать каждый квартал', half:'откладывать каждые полгода', year:'откладывать раз в год'}[type];
+    var noteYear = data.lastInsuranceYear || (new Date().getFullYear() - 1);
+    return segHTML +
+      '<div class="cushion-nav"><div class="cushion-nav-name">' + per.label.toLowerCase() + ' · минимум</div>' +
+      '<div class="cushion-nav-sub">страховка и обслуживание, ровная сумма</div></div>' +
+      '<div class="cushion-sums">' +
+        '<div class="cushion-sum green"><div class="cushion-sum-val">' + _fFmt(Math.round(yearTotal / div)) + ' ' + ccy + '</div>' +
+        '<div class="cushion-sum-lbl">' + perLabel + '</div></div>' +
+        '<div class="cushion-sum blue"><div class="cushion-sum-val">' + _fFmt(Math.round(yearTotal)) + ' ' + ccy + '</div>' +
+        '<div class="cushion-sum-lbl">за год, без топлива</div></div>' +
+      '</div>' +
+      '<div class="cushion-rows">' +
+        (ins ? _cushionRow('Страховка · из ' + _fFmt(Math.round(ins)) + ' ' + ccy + '/год', ins / div, ccy, '#30d158') : '') +
+        (svc ? _cushionRow('Обслуживание · из ' + _fFmt(Math.round(svc)) + ' ' + ccy + '/год', svc / div, ccy, '#0a84ff') : '') +
+      '</div>' +
+      '<div class="cushion-note">Данные за ' + noteYear + ' г. · минимум без топлива, ' +
+      'топливо платится по ходу.</div>';
   }
+
+  var rates = _cushionRates(data);
+  var km = _cushionKm(type, offset);
+  var insFixed = _cushionInsFixed(type, rates.insPerYear);
+  var fuelAmt = Math.round(km * rates.fuelPerKm);
+  var svcAmt = Math.round(km * rates.svcPerKm);
+  var tuningAmt = Math.round(km * rates.tuningPerKm);
+  var taxesAmt = Math.round(km * rates.taxesPerKm);
+  var withFuel = fuelAmt + svcAmt + tuningAmt + taxesAmt + insFixed;
+  var noFuel = svcAmt + tuningAmt + taxesAmt + insFixed;
+
+  return segHTML +
+    '<div class="cushion-nav-row">' +
+      '<button class="cushion-arrow" id="cushionPrev" aria-label="Раньше">' +
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>' +
+      '<div class="cushion-nav"><div class="cushion-nav-name">' + _cushionPeriodLabel(type, offset) + '</div>' +
+      '<div class="cushion-nav-sub">пробег из журнала: ' + _fFmt(km) + ' км</div></div>' +
+      '<button class="cushion-arrow' + (offset >= 0 ? ' disabled' : '') + '" id="cushionNext" aria-label="Позже"' +
+        (offset >= 0 ? ' disabled' : '') + '>' +
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></button>' +
+    '</div>' +
+    (km === 0 && insFixed === 0
+      ? '<div class="fuel-empty">Нет данных о пробеге за выбранный период.</div>'
+      : '<div class="cushion-sums">' +
+          '<div class="cushion-sum orange"><div class="cushion-sum-val">' + _fFmt(withFuel) + ' ' + ccy + '</div>' +
+          '<div class="cushion-sum-lbl">с топливом</div></div>' +
+          '<div class="cushion-sum green"><div class="cushion-sum-val">' + _fFmt(noFuel) + ' ' + ccy + '</div>' +
+          '<div class="cushion-sum-lbl">без топлива</div></div>' +
+        '</div>' +
+        '<div class="cushion-rows">' +
+          (fuelAmt > 0 ? _cushionRow('Топливо · ' + _fFmt(km) + ' км', fuelAmt, ccy, '#ff9500') : '') +
+          (svcAmt > 0 ? _cushionRow('Сервис', svcAmt, ccy, '#0a84ff') : '') +
+          (tuningAmt > 0 ? _cushionRow('Тюнинг', tuningAmt, ccy, '#af52de') : '') +
+          (taxesAmt > 0 ? _cushionRow('Налоги и штрафы', taxesAmt, ccy, '#30b0c7') : '') +
+          (insFixed > 0 ? _cushionRow('Страховка · фикс', insFixed, ccy, '#30d158') : '') +
+        '</div>') +
+    '<div class="cushion-note">Пробег реальный, из журнала заправок за выбранный период. ' +
+    'Страховка фикс ' + _fFmt(Math.round(rates.insPerYear)) + ' ' + ccy + '/год, делится на срок.</div>';
 }
 
-// Переключает сегмент "Диаграмма / Детализация"
-function _tcoDistSwitch(seg) {
-  window._tcoDistSeg = seg;
-  var donutBtn = document.getElementById('tcoSegDonut');
-  var barsBtn  = document.getElementById('tcoSegBars');
-  var area     = document.getElementById('tcoDistArea');
-  if(!donutBtn||!barsBtn||!area) return;
-
-  var activeStyle   = 'flex:1;padding:7px 0;font-size:13px;font-weight:600;border:none;background:none;cursor:pointer;border-bottom:2px solid var(--accent);color:var(--accent)';
-  var inactiveStyle = 'flex:1;padding:7px 0;font-size:13px;font-weight:500;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;color:var(--text2)';
-
-  if(seg==='donut') {
-    donutBtn.style.cssText=activeStyle; barsBtn.style.cssText=inactiveStyle;
-    area.innerHTML = buildDonutChart(window._tcoChartCats||[], window._tcoChartTotal||0);
-  } else {
-    barsBtn.style.cssText=activeStyle; donutBtn.style.cssText=inactiveStyle;
-    area.innerHTML = '<div style="padding:4px 0">'+(window._tcoChartProgs||'<div class="empty-state">Нет данных</div>')+'</div>';
-  }
+function _cushionRedraw() {
+  var body = document.getElementById('cushionBody');
+  if (!body) return;
+  body.innerHTML = _buildCushionBody();
+  _initCushionSeg();
 }
 
-// Доnat-диаграмма для TCO
-function buildDonutChart(categories, total) {
-  if(!categories||!categories.length||!total) return '<div class="empty-state">Нет данных</div>';
-  var OX=75,OY=75,OR=58,IR=36,GAP=2.8;
-  var toRad=function(d){return d*Math.PI/180;};
-  function arc(s,e){
-    var sa=s+GAP/2,ea=e-GAP/2;
-    var x1=OX+OR*Math.cos(toRad(sa)),y1=OY+OR*Math.sin(toRad(sa));
-    var x2=OX+OR*Math.cos(toRad(ea)),y2=OY+OR*Math.sin(toRad(ea));
-    var x3=OX+IR*Math.cos(toRad(ea)),y3=OY+IR*Math.sin(toRad(ea));
-    var x4=OX+IR*Math.cos(toRad(sa)),y4=OY+IR*Math.sin(toRad(sa));
-    var lg=(ea-sa)>180?1:0;
-    return 'M'+x1+' '+y1+' A'+OR+' '+OR+' 0 '+lg+' 1 '+x2+' '+y2+' L'+x3+' '+y3+' A'+IR+' '+IR+' 0 '+lg+' 0 '+x4+' '+y4+' Z';
-  }
-  var segs='',angle=-90;
-  categories.forEach(function(c){var sw=(c.value/total)*360;segs+='<path d="'+arc(angle,angle+sw)+'" fill="'+c.color+'" opacity="0.9"/>';angle+=sw;});
-  var top=categories.reduce(function(mx,c){return c.value>mx.value?c:mx;},categories[0]);
-  var topPct=((top.value/total)*100).toFixed(1);
-  var centre='<text x="'+OX+'" y="'+(OY-6)+'" text-anchor="middle" font-size="15" font-weight="700" fill="var(--text)" font-family="-apple-system">'+topPct+'%</text>'+
-    '<text x="'+OX+'" y="'+(OY+12)+'" text-anchor="middle" font-size="10" fill="var(--text2)" font-family="-apple-system">'+top.name+'</text>';
-  var rows='';
-  categories.forEach(function(c){
-    var pct=((c.value/total)*100).toFixed(1),amt=Math.round(c.value).toLocaleString('ru');
-    rows+='<div class="tco-legend-row"><div class="tco-legend-dot" style="background:'+c.color+'"></div>'+
-      '<span class="tco-legend-name">'+c.name+'</span>'+
-      '<span class="tco-legend-amt">'+amt+'</span>'+
-      '<span class="tco-legend-pct" style="color:'+c.color+'">'+pct+'%</span></div>';
-  });
-  return '<div class="tco-donut-wrap"><svg width="150" height="150" viewBox="0 0 150 150" style="flex-shrink:0">'+segs+centre+'</svg><div style="flex:1">'+rows+'</div></div>';
-}
-
-// Кликабельный столбчатый график по годам
-function _buildTcoBarChart(years, ccy, activYear) {
-  if(!years.length) return '';
-  var maxVal=Math.max.apply(null,years.map(function(y){return y.total;}))||1;
-  var n=years.length;
-  var BAR_W=Math.max(28,Math.min(52,Math.floor(280/n)-6));
-  var GAP=Math.max(6,Math.floor(BAR_W*0.3));
-  var CHART_H=100, curYear=new Date().getFullYear();
-  var html='';
-  years.forEach(function(y){
-    var bh=Math.max(4,Math.round((y.total/maxVal)*CHART_H));
-    var isCur=(y.year===curYear),isSel=(activYear&&y.year===activYear);
-    var bg=isCur?'var(--green)':isSel?'var(--accent)':'var(--accent-bg)';
-    var hover=isCur?'#25a244':isSel?'#0060d0':'var(--indigo)';
-    var lc=isCur?'var(--green)':isSel?'var(--accent)':'var(--text2)';
-    html+='<div class="tco-bar-col"'+
-      ' data-year="'+y.year+'" data-total="'+Math.round(y.total).toLocaleString('ru')+'"'+
-      ' data-fuel="'+Math.round(y.fuel).toLocaleString('ru')+'" data-service="'+Math.round(y.service).toLocaleString('ru')+'"'+
-      ' data-ccy="'+ccy+'"'+
-      ' style="position:relative;display:inline-flex;flex-direction:column;align-items:center;width:'+BAR_W+'px;margin:0 '+(GAP/2)+'px;height:'+(CHART_H+32)+'px;vertical-align:bottom;cursor:pointer">'+
-      '<div style="position:absolute;bottom:'+(bh+20)+'px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:9px;font-weight:600;color:'+lc+'">'+Math.round(y.total).toLocaleString('ru')+'</div>'+
-      '<div class="tco-bar-inner" data-bg="'+bg+'" data-hover="'+hover+'"'+
-        ' style="position:absolute;bottom:20px;width:100%;height:'+bh+'px;background:'+bg+';border-radius:4px 4px 2px 2px;transition:background 0.15s"></div>'+
-      '<div style="position:absolute;bottom:2px;font-size:10px;font-weight:'+(isCur?'700':'400')+';color:'+(isCur?'var(--green)':'var(--text2)')+'">'+y.year+'</div>'+
-    '</div>';
-  });
-  return '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch">'+
-    '<div id="tcoBarWrap" style="display:flex;align-items:flex-end;padding:8px 4px 0;min-width:'+((BAR_W+GAP)*n+GAP)+'px">'+html+'</div>'+
-    '<div id="tcoBarTip" style="display:none;position:fixed;background:var(--grouped);border:0.5px solid var(--sep);border-radius:10px;padding:9px 13px;font-size:13px;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:500;min-width:150px;"></div>'+
-  '</div>';
-}
-
-// Тултипы + клик для TCO-графика
-function _initTcoBarClicks() {
-  var cols=document.querySelectorAll('.tco-bar-col');
-  var tip=document.getElementById('tcoBarTip');
-  if(!tip||!cols.length) return;
-  function show(col,x,y){
-    tip.innerHTML='<div style="font-weight:600;color:var(--text);margin-bottom:4px">'+col.dataset.year+' год</div>'+
-      '<div style="color:var(--text2)">Итого: <b style="color:var(--text)">'+col.dataset.total+' '+col.dataset.ccy+'</b></div>'+
-      '<div style="color:var(--text2)">Топливо: <b style="color:var(--text)">'+col.dataset.fuel+' '+col.dataset.ccy+'</b></div>'+
-      '<div style="color:var(--text2)">Сервис: <b style="color:var(--text)">'+col.dataset.service+' '+col.dataset.ccy+'</b></div>';
-    tip.style.display='block';
-    var tw=tip.offsetWidth||160,vw=window.innerWidth;
-    tip.style.left=Math.min(x+12,vw-tw-12)+'px';tip.style.top=(y-110)+'px';
-    var bar=col.querySelector('.tco-bar-inner');if(bar)bar.style.background=bar.dataset.hover;
-  }
-  function hide(col){
-    tip.style.display='none';
-    if(col){var bar=col.querySelector('.tco-bar-inner');if(bar)bar.style.background=bar.dataset.bg;}
-  }
-  cols.forEach(function(col){
-    col.addEventListener('touchstart',function(e){e.preventDefault();var t=e.touches[0];show(col,t.clientX,t.clientY);},{passive:false});
-    col.addEventListener('touchend',function(){setTimeout(function(){hide(col);},2000);});
-    col.addEventListener('mouseenter',function(e){show(col,e.clientX,e.clientY);});
-    col.addEventListener('mousemove',function(e){if(tip.style.display!=='none'){var tw=tip.offsetWidth||160;tip.style.left=Math.min(e.clientX+12,window.innerWidth-tw-12)+'px';tip.style.top=(e.clientY-110)+'px';}});
-    col.addEventListener('mouseleave',function(){hide(col);});
-    col.addEventListener('click',function(){
-      var y=col.dataset.year;
-      document.querySelectorAll('#tcoYearChips .chip').forEach(function(c){c.classList.toggle('active',c.dataset.year===y);});
-      window._activeTcoYear=y; _updateTcoStats();
+function _initCushionSeg() {
+  window._cushionMode = window._cushionMode || 'mileage';
+  window._cushionType = window._cushionType || 'week';
+  window._cushionOffset = window._cushionOffset || 0;
+  document.querySelectorAll('#cushionModeSeg .ios-seg-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      window._cushionMode = btn.dataset.cmode;
+      _cushionRedraw();
     });
   });
-  document.addEventListener('click',function(e){if(!e.target.closest('.tco-bar-col'))hide(null);});
-}
-
-// Строки страховки по годам
-function _buildInsuranceRows(insYear, ccy) {
-  var years=Object.keys(insYear).map(Number).sort().reverse();
-  var maxVal=Math.max.apply(null,years.map(function(y){return insYear[y];}))||1;
-  var fmt=function(v){return Math.round(v).toLocaleString('ru');};
-  return years.map(function(y){
-    var v=insYear[y],bw=Math.round((v/maxVal)*100);
-    return '<div style="display:flex;align-items:center;padding:11px 16px;gap:12px;border-bottom:0.5px solid var(--sep)">'+
-      '<div style="font-size:15px;font-weight:600;color:var(--text);min-width:42px">'+y+'</div>'+
-      '<div style="flex:1"><div style="height:5px;background:var(--bg2);border-radius:3px;overflow:hidden"><div style="height:100%;width:'+bw+'%;background:var(--green);border-radius:3px"></div></div>'+
-      '<div style="font-size:11px;color:var(--text2);margin-top:3px">'+fmt(Math.round(v/52))+' '+ccy+'/нед</div></div>'+
-      '<div style="font-size:15px;font-weight:600;color:var(--text);min-width:80px;text-align:right">'+fmt(v)+' '+ccy+'</div>'+
-    '</div>';
-  }).join('');
-}
-
-// Год к году — полная разбивка по статьям, без эмодзи
-function _buildTcoYearCompare(yearsArr, ccy, byYear) {
-  var fmt=function(v){return Math.round(v).toLocaleString('ru');};
-  var maxT=Math.max.apply(null,yearsArr.map(function(y){return y.total;}))||1;
-  var CATS=[
-    {key:'fuel',      name:'Топливо',   color:'#FF9500'},
-    {key:'service',   name:'Сервис',    color:'#007AFF'},
-    {key:'insurance', name:'Страховка', color:'#34C759'},
-    {key:'tuning',    name:'Тюнинг',    color:'#5856D6'},
-    {key:'taxes',     name:'Налоги',    color:'#30B0C7'},
-    {key:'penalties', name:'Штрафы',    color:'#FF3B30'},
-    {key:'other',     name:'Прочее',    color:'#8E8E93'},
-  ];
-  return yearsArr.slice().reverse().map(function(y,i,arr){
-    var prev=arr[i+1];
-    var trend='';
-    if(prev&&prev.total>0){
-      var p=Math.round(((y.total-prev.total)/prev.total)*100);
-      trend='<span class="'+(p>0?'trend-up':'trend-down')+'" style="font-size:12px;margin-left:4px">'+(p>0?'↑':'↓')+Math.abs(p)+'%</span>';
-    }
-    // Прогресс главного бара
-    var bw=Math.round((y.total/maxT)*100);
-    // Строки по статьям
-    var catRows=CATS.filter(function(c){return (y[c.key]||0)>0.5;}).map(function(c){
-      var v=y[c.key]||0;
-      var cp=y.total>0?Math.round(v/y.total*100):0;
-      var bwc=cp;
-      return '<div style="display:flex;align-items:center;gap:8px;padding:3px 0">'+
-        '<div style="width:3px;height:12px;border-radius:2px;background:'+c.color+';flex-shrink:0"></div>'+
-        '<span style="font-size:12px;color:var(--text2);min-width:68px">'+c.name+'</span>'+
-        '<div style="flex:1;height:4px;background:var(--bg2);border-radius:2px;overflow:hidden">'+
-          '<div style="height:100%;width:'+bwc+'%;background:'+c.color+';border-radius:2px"></div>'+
-        '</div>'+
-        '<span style="font-size:12px;color:var(--text);font-weight:500;min-width:72px;text-align:right">'+fmt(v)+' '+ccy+'</span>'+
-        '<span style="font-size:11px;color:var(--text2);min-width:30px;text-align:right">'+cp+'%</span>'+
-      '</div>';
-    }).join('');
-    return '<div style="padding:12px 16px;border-bottom:0.5px solid var(--sep)">'+
-      // Заголовок года
-      '<div style="display:flex;align-items:center;margin-bottom:8px">'+
-        '<div style="font-size:16px;font-weight:700;color:var(--text)">'+y.year+trend+'</div>'+
-        '<div style="flex:1;margin:0 12px;height:5px;background:var(--bg2);border-radius:3px;overflow:hidden">'+
-          '<div style="height:100%;width:'+bw+'%;background:var(--indigo);border-radius:3px"></div>'+
-        '</div>'+
-        '<div style="font-size:16px;font-weight:700;color:var(--text)">'+fmt(y.total)+' '+ccy+'</div>'+
-      '</div>'+
-      // Строки статей
-      catRows+
-    '</div>';
-  }).join('');
-}
-
-// График по месяцам
-function _buildTcoMonthlyChart(data, yearSel, ccy) {
-  var monthly=data.monthlyByYear||{};
-  var keys=[];
-  if(yearSel==='all'){
-    keys=Object.keys(monthly).sort().slice(-12);
-  } else {
-    keys=Object.keys(monthly).filter(function(k){return k.startsWith(yearSel+'-');}).sort();
-  }
-  if(!keys.length) return '<div class="empty-state" style="padding:20px 0;text-align:center;color:var(--text2);font-size:14px">Нет данных за период</div>';
-
-  var vals=keys.map(function(k){return monthly[k]||0;});
-  var labels=keys.map(function(k){
-    var p=k.split('-');
-    return new Date(parseInt(p[0]),parseInt(p[1])-1,1).toLocaleDateString('ru-RU',{month:'short'}).replace('.','');
+  document.querySelectorAll('#cushionPeriodSeg .ios-seg-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      window._cushionType = btn.dataset.ctype;
+      window._cushionOffset = 0;
+      _cushionRedraw();
+    });
   });
-  var maxVal=Math.max.apply(null,vals)||1;
-  var n=keys.length;
-  var curYear=new Date().getFullYear(),curMonth=new Date().getMonth()+1;
-  var BAR_W=Math.max(20,Math.min(40,Math.floor(300/n)-4));
-  var GAP=Math.max(4,Math.floor(BAR_W*0.25));
-  var CHART_H=100;
-  var html='';
-  keys.forEach(function(k,i){
-    var v=monthly[k]||0;
-    var bh=Math.max(4,Math.round((v/maxVal)*CHART_H));
-    var parts=k.split('-');
-    var isKy=parseInt(parts[0]),isKm=parseInt(parts[1]);
-    var isCur=(isKy===curYear&&isKm===curMonth),isMax=(v===maxVal);
-    var bg=isCur?'#0a84ff':'#bcd9ff';
-    var hover=isCur?'#0060d0':'#0a84ff';
-    var lc=isCur?'#0a84ff':'var(--text2)';
-    var showLbl=(n<=12)||(i%2===0);
-    html+='<div class="tco-mon-col"'+
-      ' data-month="'+labels[i]+' '+parts[0]+'" data-total="'+Math.round(v).toLocaleString('ru')+'" data-ccy="'+ccy+'"'+
-      ' style="position:relative;display:inline-flex;flex-direction:column;align-items:center;width:'+BAR_W+'px;margin:0 '+(GAP/2)+'px;height:'+(CHART_H+28)+'px;vertical-align:bottom;cursor:pointer">'+
-      '<div style="position:absolute;bottom:'+(bh+18)+'px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:9px;font-weight:600;color:'+lc+'">'+Math.round(v).toLocaleString('ru')+'</div>'+
-      '<div class="tco-mon-inner" data-bg="'+bg+'" data-hover="'+hover+'"'+
-        ' style="position:absolute;bottom:18px;width:100%;height:'+bh+'px;background:'+bg+';border-radius:4px 4px 2px 2px;transition:background 0.15s"></div>'+
-      (showLbl?'<div style="position:absolute;bottom:2px;font-size:9px;color:var(--text2)">'+labels[i]+'</div>':'')+
-    '</div>';
+  var prev = document.getElementById('cushionPrev');
+  if (prev) prev.addEventListener('click', function(){
+    window._cushionOffset = (window._cushionOffset || 0) - 1;
+    _cushionRedraw();
   });
-  return '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch">'+
-    '<div id="tcoMonWrap" style="display:flex;align-items:flex-end;padding:8px 4px 0;min-width:'+((BAR_W+GAP)*n+GAP)+'px">'+html+'</div>'+
-    '<div id="tcoMonTip" style="display:none;position:fixed;background:var(--grouped);border:0.5px solid var(--sep);border-radius:10px;padding:9px 13px;font-size:13px;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:500;min-width:130px;"></div>'+
-    '</div>';
+  var next = document.getElementById('cushionNext');
+  if (next) next.addEventListener('click', function(){
+    var n = (window._cushionOffset || 0) + 1;
+    if (n > 0) return;
+    window._cushionOffset = n;
+    _cushionRedraw();
+  });
+}
+
+function _buildSavingsCard(data, ccy) {
+  var layout = getTcoLayout();
+  var item = layout.find(function(x){ return x.id === 'cushion'; });
+  if (item && !item.enabled) return '';
+  if (!data.lastInsuranceCost && !data.avgServicePerYear) return '';
+  return '<div class="slbl">Финансовая подушка</div>' +
+    '<div class="group cushion-card"><div id="cushionBody">' + _buildCushionBody() + '</div></div>';
 }
 
 
