@@ -26,7 +26,7 @@ const TITLE_MAP = {
   addfuel:    'Добавить запись',
   addservice: 'Добавить сервис',
   settings:   'Настройки',
-  tco:        'Стоимость владения',   // <-- добавьте это
+  tco:        'Расходы',
 };
 
 const GAS_BASE_URL = 'https://script.google.com/macros/s/AKfycbwrKqSXxg0nNnTF0tvqWFRYyPiJ9yQyORsnsPz35iYpwMmNI8BSkHnF20iHePZbQIDf/exec';
@@ -3102,6 +3102,7 @@ function renderTCO(data) {
     return;
   }
   window._tcoData = data;
+  if (DOM.headerSub && data.totalDistance) DOM.headerSub.textContent = Math.round(data.totalDistance).toLocaleString('ru') + ' км владения';
   window._activeTcoYear = window._activeTcoYear || 'all';
 
   var ccy = 'zł';
@@ -3240,9 +3241,9 @@ function _buildTcoHero(data, ccy, yearSel) {
   }
 
   return '<div class="hero blue" id="tcoHeroBlock">'+
-    '<div class="hero-lbl">Стоимость 1 км</div>'+
-    '<div class="hero-val">'+costPerKm+' <span class="hero-unit">'+ccy+'</span></div>'+
-    '<div class="hero-sub">'+subLabel+'</div>'+
+    '<div class="hero-lbl">'+(yearSel&&yearSel!=='all'?('За '+yearSel+' год'):'За всё время')+'</div>'+
+    '<div class="hero-val">'+fmt(totalCost)+' <span class="hero-unit">'+ccy+'</span></div>'+
+    '<div class="hero-sub">'+costPerKm+' '+ccy+' за километр владения</div>'+
     '<div class="hero-icon"><svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></div>'+
   '</div>';
 }
@@ -3746,13 +3747,14 @@ function _updateTcoStats() {
   });
 
   // ── Прогресс-бары ────────────────────────────────────────
+  var _catIcons={'Топливо':'<path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M3 22h18"/>','Обслуживание':'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>','Тюнинг':'<polygon points="12 2 15 9 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 9"/>','Страховка':'<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/>','Налоги':'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>','Штрафы':'<circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>','Прочее':'<circle cx="12" cy="12" r="9"/>'};
   var progs = chartCats.map(function(c){
     var p=total>0?(c.value/total*100):0;
     return '<div class="tco-prog">'+
       '<div class="tco-prog-head">'+
-        '<div class="tco-prog-dot" style="background:'+c.color+'"></div>'+
+        '<span style="color:'+c.color+';display:flex"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'+(_catIcons[c.name]||'<circle cx="12" cy="12" r="9"/>')+'</svg></span>'+
         '<span class="tco-prog-name">'+c.name+'</span>'+
-        '<span class="tco-prog-val" style="color:'+c.color+'">'+fmt(c.value)+' '+ccy+'</span>'+
+        '<span class="tco-prog-val" style="color:#111;font-weight:700">'+fmt(c.value)+' '+ccy+'</span>'+
         '<span class="tco-prog-pct">'+p.toFixed(1)+'%</span>'+
       '</div>'+
       '<div class="tco-prog-track"><div class="tco-prog-fill" style="width:'+p.toFixed(1)+'%;background:'+c.color+'"></div></div>'+
@@ -3784,8 +3786,8 @@ function _updateTcoStats() {
 
       filteredHtml +=
         '<div class="stat-cards-row">'+
-          '<div class="stat-card-ios"><div class="sc-label">'+periodLabel+'</div><div class="sc-value">'+fmt(total)+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">'+(yearSel==='all'?countYears+' лет учёта':(topCat?topCat.name.toLowerCase():''))+'</div></div>'+
-          '<div class="stat-card-ios"><div class="sc-label">В месяц</div><div class="sc-value">'+fmt(Math.round(perYearAvg/12))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">среднее</div></div>'+
+          '<div class="stat-card-ios"><div class="sc-label">В месяц</div><div class="sc-value">'+fmt(Math.round(perYearAvg/12))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">среднее за '+monthsOwned+' мес.</div></div>'+
+          '<div class="stat-card-ios"><div class="sc-label">'+new Date().toLocaleDateString('ru-RU',{month:'long'})+'</div><div class="sc-value">'+fmt((data.monthlyByYear||{})[new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0')]||0)+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">текущий месяц</div></div>'+
         '</div>'+
         '<div class="stat-cards-row">'+
           '<div class="stat-card-ios"><div class="sc-label">В неделю</div><div class="sc-value">'+fmt(Math.round(perYearAvg/52))+'<span class="u"> '+ccy+'</span></div><div class="sc-sub">среднее · все расходы</div></div>'+
@@ -3810,7 +3812,7 @@ function _updateTcoStats() {
 
     if (isOn('dist'))
       filteredHtml +=
-        '<div class="slbl">Распределение</div>'+
+        '<div class="slbl">По категориям</div>'+
         '<div class="group" style="padding:0">'+
           '<div style="display:flex;border-bottom:0.5px solid var(--sep);padding:10px 16px 0;gap:0">'+
             '<button id="tcoSegDonut" onclick="_tcoDistSwitch(\'donut\')" style="flex:1;padding:7px 0;font-size:13px;font-weight:600;border:none;background:none;cursor:pointer;border-bottom:2px solid var(--accent);color:var(--accent)">Диаграмма</button>'+
@@ -4081,9 +4083,9 @@ function _buildTcoMonthlyChart(data, yearSel, ccy) {
     var parts=k.split('-');
     var isKy=parseInt(parts[0]),isKm=parseInt(parts[1]);
     var isCur=(isKy===curYear&&isKm===curMonth),isMax=(v===maxVal);
-    var bg=isCur?'var(--green)':isMax?'var(--accent)':'var(--accent-bg)';
-    var hover=isCur?'#25a244':isMax?'#0060d0':'var(--indigo)';
-    var lc=isCur?'var(--green)':isMax?'var(--accent)':'var(--text2)';
+    var bg=isCur?'#0a84ff':'#bcd9ff';
+    var hover=isCur?'#0060d0':'#0a84ff';
+    var lc=isCur?'#0a84ff':'var(--text2)';
     var showLbl=(n<=12)||(i%2===0);
     html+='<div class="tco-mon-col"'+
       ' data-month="'+labels[i]+' '+parts[0]+'" data-total="'+Math.round(v).toLocaleString('ru')+'" data-ccy="'+ccy+'"'+

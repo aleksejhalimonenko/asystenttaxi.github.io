@@ -1518,3 +1518,8 @@ html, body { background: #f2f2f7; color: var(--text); }
 #svcCatChips .chip.active, #svcYearChips .chip.active { background:#111; color:#fff; border-color:transparent; }
 .tl-price { font-weight:700; color:#111; }
 .tl-meta { color:#8a8a93; }
+
+/* Расходы по прототипу */
+.tco-prog-track { height:4px; background:rgba(0,0,0,0.05); border-radius:2px; }
+.tco-prog-fill { border-radius:2px; }
+#tcoYearChips .chip.active { background:#111; color:#fff; border-color:transparent; }
