@@ -11,10 +11,6 @@ const DOM = {
   errorMsg:    document.getElementById('errorMsg'),
   headerTitle: document.getElementById('headerTitle'),
   headerSub:   document.getElementById('headerSub'),
-  kmBadge:        document.getElementById('kmBadge'),
-  kmBadgeVal:     document.getElementById('kmBadgeVal'),
-  addFuelBadge:   document.getElementById('addFuelBadge'),
-  addServiceBadge:document.getElementById('addServiceBadge'),
   tabs:        document.querySelectorAll('.tab'),
 };
 
@@ -95,8 +91,28 @@ function _pctLbl(v,total){ if(!(v>0)||!(total>0)) return '0%';
   var pc=v/total*100; return pc<0.5?'<1%':Math.round(pc)+'%'; }
 const CHV = `<svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="1 1 7 7 1 13"/></svg>`;
 
+
+function _emptyState(text, hint) {
+  return '<div class="empty-state"><div class="empty-state-title">' + text + '</div>' +
+    (hint ? '<div class="empty-state-hint">' + hint + '</div>' : '') + '</div>';
+}
+
 // ── UI STATE ───────────────────────────────────────────
 function showSkeleton() {
+  var pg = getQueryParam('page') || 'home';
+  var seg = '<div class="skel skel-seg"></div>';
+  var hero = '<div class="skel skel-hero"></div>';
+  var trio = '<div class="skel-trio"><div class="skel skel-mini"></div><div class="skel skel-mini"></div><div class="skel skel-mini"></div></div>';
+  var card = '<div class="skel skel-card"></div>';
+  var rows = '<div class="skel-group"><div class="skel skel-row"></div><div class="skel skel-row"></div><div class="skel skel-row"></div></div>';
+  var shapes = {
+    fuel: seg + hero + trio + card + rows,
+    service: seg + rows + hero + trio + card,
+    tco: seg + hero + trio + card + rows,
+    settings: rows + rows,
+    home: hero + trio + rows
+  };
+  DOM.skelScreen.innerHTML = shapes[pg] || shapes.home;
   DOM.skelScreen.classList.remove('hidden');
   DOM.pageContent.style.opacity = '0';
   DOM.errorCard.style.display = 'none';
@@ -137,6 +153,7 @@ function setActiveTab(page) {
   if (active) active.classList.add('active');
 
   DOM.headerTitle.textContent = TITLE_MAP[p] || p;
+  document.body.classList.toggle('form-page', p === 'addfuel' || p === 'addservice');
 }
 
 // ── LOAD DATA ──────────────────────────────────────────
@@ -177,9 +194,6 @@ function writeCache(page, data) {
 async function loadData() {
   const page = getQueryParam('page') || 'home';
   setActiveTab(page);
-  DOM.kmBadge.style.display = 'none';
-  DOM.addFuelBadge.style.display = 'none';
-  DOM.addServiceBadge.style.display = 'none';
 
 
   // Статические формы не требуют данных от GAS — рендерим сразу
@@ -332,7 +346,6 @@ function renderHome(data) {
   if (!data || typeof data !== 'object') return;
   // Шапка главной: только «Главная» и шестерёнка, без дублей названия и пробега
   if (DOM.headerSub) DOM.headerSub.style.display = 'none';
-  if (DOM.kmBadge) DOM.kmBadge.style.display = 'none';
 
   const urgency = function(km) {
     if (!km) return 'accent';
@@ -459,8 +472,8 @@ function renderHome(data) {
     <div class="slbl">Расход газа</div>
     <div class="group" style="padding:16px">
       <div style="display:flex;align-items:baseline;justify-content:space-between">
-        <span style="font-size:13px;color:#8a8a93">по месяцам</span>
-        <span style="font-size:13px;color:#8a8a93" id="homeSparkAvg"></span>
+        <span style="font-size:13px;color:#6e6e76">по месяцам</span>
+        <span style="font-size:13px;color:#6e6e76" id="homeSparkAvg"></span>
       </div>
       <div id="homeSparkSel" style="margin-top:10px;font-size:15px"></div>
       <div id="homeSparkBars"></div>
@@ -864,7 +877,7 @@ function _drawHomeSparkline(fuelData, mode) {
       var m = months[selIdx];
       selEl.innerHTML = '<b>' + fullNames[m.date.getMonth()] + ' ' + m.date.getFullYear() + '</b> · ' +
         m.avg.toFixed(2).replace('.', ',') + ' л/100' +
-        ' <span style="color:#8a8a93;font-size:13px">· ' + Math.round(m.km).toLocaleString('ru') + ' км · ' +
+        ' <span style="color:#6e6e76;font-size:13px">· ' + Math.round(m.km).toLocaleString('ru') + ' км · ' +
         Math.round(m.liters).toLocaleString('ru') + ' л · ' + Math.round(m.cost).toLocaleString('ru') + ' zł</span>';
     }
   }
@@ -920,7 +933,7 @@ function _fuelWeeksHTML(allData, monthKey) {
   if (!weeks.length) {
     return '<div class="fuel-weeks-head"><span>' + title + '</span>' +
       '<button class="fuel-weeks-close" id="fuelWeeksClose" aria-label="Закрыть">×</button></div>' +
-      '<div class="fuel-empty">Нет данных о пробеге</div>';
+      _emptyState('Нет данных о пробеге');
   }
   var today = new Date(); today.setHours(0,0,0,0);
   var curMon = _getWeekKeyMonday(today);
@@ -936,7 +949,7 @@ function _fuelWeeksHTML(allData, monthKey) {
     var isCur = w.key === curKey, isSel = w.key === selKey;
     var h = Math.max(8, Math.round(w.km / maxKm * 76));
     var bg = isCur ? '#30d158' : isSel ? '#0a84ff' : 'rgba(10,132,255,.14)';
-    var vClr = isCur ? '#30d158' : isSel ? '#0a84ff' : '#8a8a93';
+    var vClr = isCur ? '#30d158' : isSel ? '#0a84ff' : '#6e6e76';
     return '<div class="fuel-week-col2" data-wkey="' + w.key + '">' +
       '<div class="fuel-week-val" style="color:' + vClr + ';font-weight:' + (isCur || isSel ? 700 : 400) + '">' + _fFmt(Math.round(w.km)) + ' км</div>' +
       '<div class="fuel-week-bar" style="height:' + h + '%;background:' + bg + '"></div>' +
@@ -1205,7 +1218,7 @@ function _applyHistoryFilters() {
   var shown = window._fuelHistShown || 20;
   var el = document.getElementById('historyList');
   if (el) el.innerHTML = list.length ? buildFillRows(list.slice(0, shown))
-    : '<div class="fuel-empty">Нет заправок за выбранный период</div>';
+    : _emptyState('Нет заправок за выбранный период','Выбери другой период сверху');
   var more = document.getElementById('fuelHistMore');
   if (more) {
     more.innerHTML = list.length > shown
@@ -1219,7 +1232,7 @@ function _applyHistoryFilters() {
 }
 function buildFillRows(data) {
   if (!data || data.length === 0) {
-    return '<div class="empty-state">Нет заправок за выбранный период</div>';
+    return _emptyState('Нет заправок за выбранный период','Выбери другой период сверху');
   }
   // Группировка по месяцам если больше одного
   const monthGroups = {}, monthOrder = [];
@@ -1432,20 +1445,20 @@ function renderAddFuel(data) {
 
       <div class="form-group-box fuel-form-gap">
         <div class="form-row">
-          <label class="form-lbl" for="fuelFullTank">До полного бака<br><span style="font-size:11px;color:#8a8a93;font-weight:400">пока не сохраняется в таблицу</span></label>
+          <label class="form-lbl" for="fuelFullTank">До полного бака<br><span style="font-size:11px;color:#6e6e76;font-weight:400">пока не сохраняется в таблицу</span></label>
           <input type="checkbox" class="ios-toggle" id="fuelFullTank" checked>
         </div>
         <div class="form-row">
-          <label class="form-lbl fuel-lbl" for="fuelDate">Дата<br><span style="font-size:11px;color:#8a8a93;font-weight:400">пока не сохраняется в таблицу</span></label>
+          <label class="form-lbl fuel-lbl" for="fuelDate">Дата<br><span style="font-size:11px;color:#6e6e76;font-weight:400">пока не сохраняется в таблицу</span></label>
           <input class="form-inp fuel-date" type="date" id="fuelDate" value="${today}">
         </div>
       </div>
 
       <div class="fuel-hint" id="fuelHint" style="display:none"></div>
 
+      <div id="formMessage" style="display:none"></div>
       <button class="ios-btn-primary" id="submitFuelBtn" onclick="submitFuel(event)">Сохранить заправку</button>
       <a class="fuel-cancel" href="?page=fuel">Отмена</a>
-      <div id="formMessage" style="display:none"></div>
 
     </div>
   `;
@@ -1721,7 +1734,7 @@ function renderAddService(data) {
 
       <div class="form-group-box fuel-form-gap">
         <div class="form-row">
-          <label class="form-lbl" for="svcRemind">Напомнить о следующем<br><span style="font-size:11px;color:#8a8a93;font-weight:400">пока не сохраняется в таблицу</span></label>
+          <label class="form-lbl" for="svcRemind">Напомнить о следующем<br><span style="font-size:11px;color:#6e6e76;font-weight:400">пока не сохраняется в таблицу</span></label>
           <input type="checkbox" class="ios-toggle" id="svcRemind" checked onchange="updateSvcHints()">
         </div>
         <div class="form-row" id="svcNextRow">
@@ -1732,9 +1745,9 @@ function renderAddService(data) {
 
       <div class="fuel-hint" id="svcHint" style="display:none"></div>
 
+      <div id="svcFormMessage" style="display:none"></div>
       <button class="ios-btn-primary" id="submitSvcBtn" onclick="submitService(event)">Сохранить обслуживание</button>
       <a class="fuel-cancel" href="?page=service">Отмена</a>
-      <div id="svcFormMessage" style="display:none"></div>
 
     </div>
   `;
@@ -1870,7 +1883,7 @@ var SVC_CATS_ALL = [
   {key:'repair',  lbl:'Ремонт',      color:'#ff9500', path:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'},
   {key:'tires',   lbl:'Шины',        color:'#30d158', path:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>'},
   {key:'parts',   lbl:'Запчасти',    color:'#af52de', path:'<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>'},
-  {key:'other',   lbl:'Прочее',      color:'#8a8a93', path:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'}
+  {key:'other',   lbl:'Прочее',      color:'#6e6e76', path:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'}
 ];
 function _svcCatKey(type) {
   var t = (type || '').toLowerCase();
@@ -1906,7 +1919,6 @@ function renderService(data) {
   }
   var ccy = 'zł';
   window._svcCcy = ccy;
-  if (DOM.addServiceBadge) DOM.addServiceBadge.style.display = 'none';
 
   var yearsSet = {};
   data.forEach(function(i){ var d = parseCustomDate(i.date); if (!isNaN(d.getTime()) && d.getFullYear() > 2000) yearsSet[d.getFullYear()] = 1; });
@@ -1943,10 +1955,10 @@ function renderService(data) {
     var over = isNaN(n) || n < 0 || String(d.raw).toLowerCase().includes('просроч');
     var val;
     if (over) val = '<span style="color:#ff3b30;font-weight:600">Просрочено</span>';
-    else if (d.unit === 'days') val = '<span style="color:#8a8a93">' + _fFmt(Math.round(n)) + ' ' + _svcWord(Math.round(n), ['день','дня','дней']) + '</span>';
+    else if (d.unit === 'days') val = '<span style="color:#6e6e76">' + _fFmt(Math.round(n)) + ' ' + _svcWord(Math.round(n), ['день','дня','дней']) + '</span>';
     else if (n < 1000) val = '<span style="color:#ff3b30;font-weight:600">' + _fFmt(Math.round(n)) + ' км</span>';
     else if (n < 3000) val = '<span style="color:#ff9500;font-weight:600">' + _fFmt(Math.round(n)) + ' км</span>';
-    else val = '<span style="color:#8a8a93">' + _fFmt(Math.round(n)) + ' км</span>';
+    else val = '<span style="color:#6e6e76">' + _fFmt(Math.round(n)) + ' км</span>';
     return {over:over, idx:idx, html:
       '<div class="row"><div class="rem-row-icon" style="color:' + (over ? '#ff3b30' : d.clr) + '">' +
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' + d.path + '</svg></div>' +
@@ -1957,7 +1969,7 @@ function renderService(data) {
     ? '<div class="slbl">Ближайшие сроки · всегда текущие</div><div class="group svc-deadlines" id="svcDeadlines">' +
       dlRows.map(function(r){ return r.html; }).join('') + '</div>'
     : '<div class="slbl">Ближайшие сроки · всегда текущие</div><div class="group svc-deadlines" id="svcDeadlines">' +
-      '<div class="fuel-empty">Загружаю сроки…</div></div>';
+      '<div class="empty-state"><div class="empty-state-title">Загружаю сроки…</div></div></div>';
 
   // Итого и три цифры за период
   var total = period.reduce(function(s,i){ return s + (parseFloat(i.total) || 0); }, 0);
@@ -2182,7 +2194,7 @@ function _applySvcFilters() {
     '</div>';
   }).join('');
   var el = document.getElementById('svcTimeline');
-  if (el) el.innerHTML = rows || '<div class="fuel-empty">Нет записей за выбранный период</div>';
+  if (el) el.innerHTML = rows || _emptyState('Нет записей за выбранный период','Выбери другой период сверху');
   var more = document.getElementById('svcHistMore');
   if (more) {
     more.innerHTML = list.length > shown
@@ -2398,7 +2410,7 @@ function renderSettings(data) {
 
     acc('cur',  ICONS.cur,  'Валюта',               'везде zł, без конвертации',
       '<div class="form-row"><span class="form-lbl">Валюта журнала</span>' +
-      '<span style="color:#8a8a93">zł во всех разделах, суммы не пересчитываются</span></div>' +
+      '<span style="color:#6e6e76">zł во всех разделах, суммы не пересчитываются</span></div>' +
       '<input type="hidden" id="cs_currency" value="PLN">' +
       '<input type="hidden" id="cs_currency2" value="' + (c.currency2 || 'UAH') + '">') +
 
@@ -2678,7 +2690,7 @@ function _updateTcoStats() {
     {name:'Тюнинг', value: cat.tuning || 0, color:'#af52de'},
     {name:'Налоги', value: cat.taxes || 0, color:'#30b0c7'},
     {name:'Штрафы', value: cat.penalties || 0, color:'#ff3b30'},
-    {name:'Прочее', value: cat.other || 0, color:'#8a8a93'}
+    {name:'Прочее', value: cat.other || 0, color:'#6e6e76'}
   ].filter(function(c){ return c.value > 0.5; })
    .sort(function(a,b){ return b.value - a.value; });
   var catsHTML = cats.map(function(c){
@@ -2989,8 +3001,8 @@ function _buildCushionBody() {
         '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></button>' +
     '</div>' +
     (km === 0
-      ? '<div class="fuel-empty">Пробег за этот период 0 км — откладывать по пробегу нечего' +
-        (insFixed > 0 ? ', одна страховка составила бы ' + _fFmt(insFixed) + ' ' + ccy : '') + '.</div>'
+      ? '<div class="empty-state"><div class="empty-state-title">Пробег за этот период 0 км — откладывать по пробегу нечего' +
+        (insFixed > 0 ? ', одна страховка составила бы ' + _fFmt(insFixed) + ' ' + ccy : '') + '.</div></div>'
       : '<div class="cushion-sums">' +
           '<div class="cushion-sum orange"><div class="cushion-sum-val">' + _fFmt(withFuel) + ' ' + ccy + '</div>' +
           '<div class="cushion-sum-lbl">с топливом</div></div>' +
