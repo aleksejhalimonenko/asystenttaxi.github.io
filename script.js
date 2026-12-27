@@ -830,7 +830,7 @@ function _drawHomeSparkline(fuelData, mode) {
   const minPt  = Math.min.apply(null, points);
   const maxPt  = Math.max.apply(null, points);
 
-  if (avgEl) avgEl.textContent = 'ср. ' + avg.toFixed(2) + ' л/100';
+  if (avgEl) avgEl.textContent = 'ср. ' + avg.toFixed(2) + ' л/100' + (mode==='petrol' && filtered.length<5 ? ' · точек мало: '+filtered.length : '');
 
   const wrap = svgEl.parentElement;
   const W  = (wrap && wrap.clientWidth > 0 ? wrap.clientWidth : 280);
@@ -2497,7 +2497,8 @@ function _updateSvcStats() {
   var trendSumHTML='—', trendVisHTML='—';
   if(prevTotal>0&&total>0){var ps=Math.round(((total-prevTotal)/prevTotal)*100);trendSumHTML='<span class="'+(ps>0?'trend-up':'trend-down')+'">'+(ps>0?'↑':'↓')+Math.abs(ps)+'%</span> vs '+prevYear;}
   else if(yearSel==='all'){trendSumHTML='<span style="color:var(--text2)">все годы</span>';}
-  if(prevData.length>0&&count>0){var pv=Math.round(((count-prevData.length)/prevData.length)*100);trendVisHTML='<span class="'+(pv>0?'trend-up':'trend-down')+'">'+(pv>0?'↑':'↓')+Math.abs(pv)+'%</span> vs '+prevYear;}
+  if(yearSel==='all'){trendVisHTML=count;}
+  else if(prevData.length>0&&count>0){var pv=Math.round(((count-prevData.length)/prevData.length)*100);trendVisHTML='<span class="'+(pv>0?'trend-up':'trend-down')+'">'+(pv>0?'↑':'↓')+Math.abs(pv)+'%</span> vs '+prevYear;}
 
   var lastVisit='—', mostExpStr='';
   if(filtered.length){
@@ -2732,7 +2733,7 @@ function buildTimelineHTML(list) {
   var grp=groupByMonth(list),html='';
   Object.keys(grp).forEach(function(month){
     html+='<div class="month-header">'+(month.charAt(0)+month.slice(1).toLowerCase())+'</div><div class="group" style="padding:0 16px">';
-    grp[month].forEach(function(s){var ic=getServiceIconSVG(s.type);html+='<div class="tl-row"><div class="tl-icon '+ic.cls+'">'+ic.svg+'</div><div class="tl-body"><div class="tl-title">'+(s.description||s.type||'Обслуживание')+'</div><div class="tl-meta">'+(s.date||'—')+' · '+(s.mileage||'—')+' км · '+(s.type||'')+'</div></div><div class="tl-price">'+(s.total?s.total+' '+(window._svcCcy||'zł'):'—')+'</div></div>';});
+    grp[month].forEach(function(s){var ic=getServiceIconSVG(s.type);var kmN=parseFloat(String(s.mileage||'').replace(/[^0-9.]/g,''));var kmTxt=kmN>0?Math.round(kmN).toLocaleString('ru')+' км':'—';html+='<div class="tl-row"><div class="tl-icon '+ic.cls+'">'+ic.svg+'</div><div class="tl-body"><div class="tl-title">'+(s.description||s.type||'Обслуживание')+'</div><div class="tl-meta">'+(s.date||'—')+' · '+kmTxt+' · '+(s.type||'')+'</div></div><div class="tl-price">'+(s.total?Math.round(parseFloat(s.total)||0).toLocaleString('ru')+' '+(window._svcCcy||'zł'):'—')+'</div></div>';});
     html+='</div>';
   });
   return html;
@@ -2904,13 +2905,13 @@ function renderSettings(data) {
   function subKpp() {
     var parts = [];
     if (c.kppLast) parts.push('замена ' + Number(c.kppLast).toLocaleString('ru') + ' км');
-    if (home.nextGearboxOilChange) parts.push('осталось ' + (function(v){var n=parseFloat(String(v).replace(/\s/g,''));return isNaN(n)?'':Math.round(n).toLocaleString('ru')+' км';})(home.nextGearboxOilChange));
+    if (home.nextGearboxOilChange) parts.push((function(v){var n=parseFloat(String(v).replace(/\s/g,''));return isNaN(n)?'Просрочено':'осталось '+Math.round(n).toLocaleString('ru')+' км';})(home.nextGearboxOilChange));
     return parts.join(' · ');
   }
   function subDiag() {
     var parts = [];
     if (c.diagLast) parts.push('диагн. ' + Number(c.diagLast).toLocaleString('ru') + ' км');
-    if (home.nextDiagnostic) parts.push('осталось ' + (function(v){var n=parseFloat(String(v).replace(/\s/g,''));return isNaN(n)?'':Math.round(n).toLocaleString('ru')+' км';})(home.nextDiagnostic));
+    if (home.nextDiagnostic) parts.push((function(v){var n=parseFloat(String(v).replace(/\s/g,''));return isNaN(n)?'Просрочено':'осталось '+Math.round(n).toLocaleString('ru')+' км';})(home.nextDiagnostic));
     return parts.join(' · ');
   }
   function subGbo() {
@@ -3705,7 +3706,8 @@ function _updateTcoStats() {
   }
 
   var countYears  = Object.keys(byYear).length || 1;
-  var perYearAvg  = yearSel==='all' ? total/countYears : total;
+  var monthsOwned = Math.max(1, Object.keys(data.monthlyByYear||{}).length || countYears*12);
+  var perYearAvg  = yearSel==='all' ? total/monthsOwned*12 : total;
   var periodLabel = yearSel==='all' ? 'за всё время' : 'за '+yearSel+' год';
   var topCat      = chartCats.length ? chartCats.reduce(function(mx,c){return c.value>mx.value?c:mx;},chartCats[0]) : null;
   var fuelPct     = total>0 ? (cat.fuel||0)/total*100 : 0;
@@ -3752,7 +3754,7 @@ function _updateTcoStats() {
     if (isOn('cards')) {
       // Расходы без топлива за период
       var noFuelTotal = total - (cat.fuel || 0);
-      var noFuelPerYearAvg = yearSel==='all' ? noFuelTotal/countYears : noFuelTotal;
+      var noFuelPerYearAvg = yearSel==='all' ? noFuelTotal/monthsOwned*12 : noFuelTotal;
 
       filteredHtml +=
         '<div class="stat-cards-row">'+
@@ -4194,8 +4196,8 @@ function _updateAccSubs() {
     'acc-sub-car':  c.carName || '',
     'acc-sub-docs': sub([c.insuranceEnd?'страховка до '+c.insuranceEnd:'', h.insuranceEnds?'осталось '+h.insuranceEnds+' дн.':'']),
     'acc-sub-oil':  sub([c.oilLast?'замена '+km(c.oilLast):'', h.nextOilChange?'осталось '+km(h.nextOilChange)+'':'']),
-    'acc-sub-kpp':  sub([c.kppLast?'замена '+km(c.kppLast):'', h.nextGearboxOilChange?'осталось '+km(h.nextGearboxOilChange)+'':'']),
-    'acc-sub-diag': sub([c.diagLast?'диагн. '+km(c.diagLast):'', h.nextDiagnostic?'осталось '+km(h.nextDiagnostic)+'':'']),
+    'acc-sub-kpp':  sub([c.kppLast?'замена '+km(c.kppLast):'', h.nextGearboxOilChange?(isNaN(parseFloat(String(h.nextGearboxOilChange).replace(/\s/g,'')))?'Просрочено':'осталось '+km(h.nextGearboxOilChange)):'']),
+    'acc-sub-diag': sub([c.diagLast?'диагн. '+km(c.diagLast):'', h.nextDiagnostic?(isNaN(parseFloat(String(h.nextDiagnostic).replace(/\s/g,'')))?'Просрочено':'осталось '+km(h.nextDiagnostic)):'']),
     'acc-sub-gbo':  sub([c.gboDate?'установлена '+c.gboDate:'', h.gasServiceDue?'до обсл. '+km(h.gasServiceDue)+'':'']),
     'acc-sub-cur':  (c.currency||'PLN')+' → '+(c.currency2||'UAH'),
   };
