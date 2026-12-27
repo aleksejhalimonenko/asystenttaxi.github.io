@@ -2465,15 +2465,25 @@ function renderService(data) {
   data.forEach(function(i){try{var y=parseCustomDate(i.date).getFullYear();if(!isNaN(y)&&y>2000)yearsSet[y]=1;}catch(e){} });
   var years=Object.keys(yearsSet).map(Number).sort(function(a,b){return b-a;});
 
-  var yearChips='<div class="chip'+(window._activeSvcYear==='all'?' active':'')+'" data-year="all">Все</div>';
-  years.forEach(function(y){yearChips+='<div class="chip'+(window._activeSvcYear==y?' active':'')+'" data-year="'+y+'">'+y+'</div>';});
+  var yearChips='<div class="ios-seg period-seg" id="svcYearSeg"><div class="ios-seg-btn'+(window._activeSvcYear==='all'?' active':'')+'" data-year="all">За всё время</div>';
+  years.forEach(function(y){yearChips+='<div class="ios-seg-btn'+(window._activeSvcYear==y?' active':'')+'" data-year="'+y+'">'+y+'</div>';});
+  yearChips+='</div>';
 
   var svcCats=[{key:'all',lbl:'Все'},{key:'плановое',lbl:'Плановое ТО'},{key:'ремонт',lbl:'Ремонт'},
     {key:'расходник',lbl:'Расходники'},{key:'переобувка',lbl:'Переобувка'},{key:'покупка',lbl:'Запчасти'},{key:'мойка',lbl:'Мойка'}];
   var catChips=svcCats.map(function(c){return '<div class="chip'+(window._activeSvcCat===c.key?' active':'')+'" data-cat="'+c.key+'">'+c.lbl+'</div>';}).join('');
 
-  var totalAll=data.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
-  if (DOM.headerSub) DOM.headerSub.textContent = data.length + ' записей · ' + Math.round(totalAll).toLocaleString('ru') + ' ' + ccy;
+  var _svcYear=window._activeSvcYear||'all';
+  var _periodData=_svcYear==='all'?data:data.filter(function(i){try{return parseCustomDate(i.date).getFullYear()===parseInt(_svcYear);}catch(e){return false;}});
+  var totalAll=_periodData.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
+  if (DOM.headerSub) DOM.headerSub.textContent = _periodData.length + ' записей · ' + Math.round(totalAll).toLocaleString('ru') + ' ' + ccy;
+  var _svcCompare='';
+  if(_svcYear!=='all'){
+    var _y=parseInt(_svcYear),_now=new Date();
+    var _cur=_periodData.filter(function(i){return _y!==_now.getFullYear()||parseCustomDate(i.date)<=_now;}).reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
+    var _prev=data.filter(function(i){var d=parseCustomDate(i.date);var lim=new Date(_y-1,_now.getMonth(),_now.getDate());return d.getFullYear()===_y-1&&(_y!==_now.getFullYear()||d<=lim);}).reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
+    if(_prev>0&&_cur>0){var _pc=Math.round((_cur-_prev)/_prev*100);_svcCompare='<div class="hero-sub" style="color:'+(_pc<=0?'#1f9d4d':'#ff3b30')+';font-weight:600">'+(_pc<=0?'↓ ':'↑ +')+_pc+'% к '+(_y-1)+' году'+(_y===_now.getFullYear()?' за тот же период':'')+'</div>';}
+  }
   var _home={}; try{var _hc=readCache('home'); _home=(_hc&&_hc.data)?_hc.data:{};}catch(e){}
   function _dl(name, raw, unit, clr, path){
     if(raw===undefined||raw===null||raw==='') return '';
@@ -2492,15 +2502,14 @@ function renderService(data) {
   if(_rows) deadlinesHTML='<div class="slbl">Ближайшие сроки</div><div class="group">'+_rows+'</div>';
 
   DOM.pageContent.innerHTML=
-    '<div class="anim">'+
+    '<div class="anim">'+yearChips+
     '<div class="hero indigo">'+
-      '<div class="hero-lbl">Всего на обслуживание</div>'+
+      '<div class="hero-lbl">'+(_svcYear==='all'?'Всего на обслуживание':_svcYear+' год · обслуживание')+'</div>'+
       '<div class="hero-val">'+Math.round(totalAll).toLocaleString('ru')+' <span class="hero-unit">'+ccy+'</span></div>'+
-      '<div class="hero-sub">'+data.length+' записей за всё время</div>'+
+      '<div class="hero-sub">'+_periodData.length+' записей'+(_svcYear==='all'?' за всё время':'')+'</div>'+_svcCompare+
       '<div class="hero-icon"><svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>'+
     '</div>'+
     deadlinesHTML+
-    '<div class="chips" id="svcYearChips" style="margin-bottom:4px">'+yearChips+'</div>'+
     '<div id="svcStatsArea"></div>'+
     '<div class="slbl" style="margin-top:20px">История записей</div>'+
     '<div class="search-wrap" style="margin-bottom:8px">'+
@@ -2512,11 +2521,10 @@ function renderService(data) {
     '<div id="svcTimeline"></div>'+
     '</div>';
 
-  document.querySelectorAll('#svcYearChips .chip').forEach(function(chip){
+  document.querySelectorAll('#svcYearSeg .ios-seg-btn').forEach(function(chip){
     chip.addEventListener('click',function(){
-      document.querySelectorAll('#svcYearChips .chip').forEach(function(c){c.classList.remove('active');});
-      this.classList.add('active'); window._activeSvcYear=this.dataset.year;
-      _updateSvcStats(); _applySvcFilters();
+      window._activeSvcYear=this.dataset.year;
+      renderService(window._svcData);
     });
   });
   document.querySelectorAll('#svcCatChips .chip').forEach(function(chip){
