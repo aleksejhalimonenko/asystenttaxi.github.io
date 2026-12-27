@@ -368,16 +368,16 @@ function renderHome(data) {
   const _kpp  = normalizeRem(data.nextGearboxOilChange);
 
   const REM = {
-    oil:   {val: _oil.val,  unit: _oil.unit,  overdue: _oil.overdue,  name:'Масло',       cls: _oil.overdue  ? 'red' : urgency(oilKm),
-      svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3h18v4H3z"/><path d="M3 7l2 14h14l2-14"/><path d="M12 11v6"/><path d="M9 11v6"/><path d="M15 11v6"/></svg>'},
-    diag:  {val: _diag.val, unit: _diag.unit, overdue: _diag.overdue, name:'Диагностика', cls: _diag.overdue ? 'red' : urgency(diagKm),
-      svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>'},
-    insur: {val: _insur.val,unit: _insur.unit,overdue: _insur.overdue,name:'Страховка',   cls: _insur.overdue ? 'red' : (insur && parseInt(insur)<30?'red':insur && parseInt(insur)<60?'orange':'green'),
-      svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'},
-    gbo:   {val: _gbo.val,  unit: _gbo.unit,  overdue: _gbo.overdue,  name:'ГБО',         cls: _gbo.overdue  ? 'red' : urgency(gboKm),
-      svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 11h1a2 2 0 0 1 2 2v3a1.5 1.5 0 0 0 3 0v-7l-3-3"/><path d="M4 20v-14a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14"/><path d="M3 20l12 0"/><path d="M18 7v1a1 1 0 0 0 1 1h1"/><path d="M4 11l10 0"/></svg>'},
-    kpp:   {val: _kpp.val,  unit: _kpp.unit,  overdue: _kpp.overdue,  name:'КПП',         cls: _kpp.overdue  ? 'red' : urgency(data.nextGearboxOilChange),
-      svg:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>'},
+    oil:   {val: _oil.val,  unit: _oil.unit,  overdue: _oil.overdue,  name:'Масло двигателя', iconBg:'var(--orange-bg)', iconClr:'var(--orange)',       cls: _oil.overdue  ? 'red' : urgency(oilKm),
+      svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/></svg>'},
+    diag:  {val: _diag.val, unit: _diag.unit, overdue: _diag.overdue, name:'Диагностика', iconBg:'var(--red-bg)', iconClr:'var(--red)', cls: _diag.overdue ? 'red' : urgency(diagKm),
+      svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>'},
+    insur: {val: _insur.val,unit: _insur.unit,overdue: _insur.overdue,name:'Страховка', iconBg:'var(--green-bg)', iconClr:'var(--green)',   cls: _insur.overdue ? 'red' : (insur && parseInt(insur)<30?'red':insur && parseInt(insur)<60?'orange':'green'),
+      svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'},
+    gbo:   {val: _gbo.val,  unit: _gbo.unit,  overdue: _gbo.overdue,  name:'Обслуживание газа', iconBg:'var(--accent-bg)', iconClr:'var(--accent)',         cls: _gbo.overdue  ? 'red' : urgency(gboKm),
+      svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 11h1a2 2 0 0 1 2 2v3a1.5 1.5 0 0 0 3 0v-7l-3-3"/><path d="M4 20v-14a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14"/><path d="M3 20l12 0"/><path d="M18 7v1a1 1 0 0 0 1 1h1"/><path d="M4 11l10 0"/></svg>'},
+    kpp:   {val: _kpp.val,  unit: _kpp.unit,  overdue: _kpp.overdue,  name:'Масло КПП', iconBg:'var(--red-bg)', iconClr:'var(--red)',         cls: _kpp.overdue  ? 'red' : urgency(data.nextGearboxOilChange),
+      svg:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>'},
   };
 
   // ── Mini-card map ──────────────────────────────────
@@ -412,41 +412,27 @@ function renderHome(data) {
       '</svg>';
     }
 
-    remHTML = '<div class="slbl">Ближайшие сроки</div>' +
-      '<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;-webkit-overflow-scrolling:touch;scrollbar-width:none" class="rem-scroll-row">';
-
-    activeRem.forEach(function(r) {
+    var remOrder = ['oil','gbo','insur','kpp','diag'];
+    var orderedRem = activeRem.slice().sort(function(a,b){
+      var ia = remOrder.indexOf(a.id), ib = remOrder.indexOf(b.id);
+      return (ia<0?99:ia) - (ib<0?99:ib);
+    });
+    remHTML = '<div class="slbl">Сроки обслуживания</div><div class="group">';
+    orderedRem.forEach(function(r) {
       var d = REM[r.id]; if (!d) return;
-      var maxVals = {oil:12000, diag:10000, kpp:60000, gbo:10000, insur:365};
-      var maxV = maxVals[r.id] || (d.unit === ' дн.' ? 365 : 10000);
-      var numVal = parseInt(d.val);
-      var pct = d.overdue ? 0 : (!isNaN(numVal) ? Math.max(2, Math.min(100, (numVal / maxV) * 100)) : 2);
-      var clr   = d.cls === 'red' ? 'var(--red)' : d.cls === 'orange' ? 'var(--orange)' : 'var(--green)';
-      var bgClr = d.cls === 'red' ? 'var(--red-bg)' : d.cls === 'orange' ? 'var(--orange-bg)' : 'var(--green-bg)';
-
-      var centerContent = d.overdue
-        ? '<div style="font-size:20px;font-weight:800;color:'+clr+'">!</div>'
-        : '<div style="width:32px;height:32px;border-radius:50%;background:'+bgClr+';color:'+clr+';display:flex;align-items:center;justify-content:center">' +
-            d.svg.replace('width="24"','width="16"').replace('height="24"','height="16"') +
-          '</div>';
-
+      var clr = d.cls === 'red' ? 'var(--red)' : d.cls === 'orange' ? 'var(--orange)' : 'var(--green)';
+      var iconBg = d.overdue ? 'var(--red-bg)' : d.iconBg;
+      var iconClr = d.overdue ? 'var(--red)' : d.iconClr;
+      var numVal = parseInt(String(d.val).replace(/\s/g,''), 10);
+      var valText = isNaN(numVal) ? d.val : numVal.toLocaleString('ru');
+      var valHTML = d.overdue
+        ? '<span style="color:var(--red);font-weight:700">Просрочено</span>'
+        : '<b style="color:'+clr+'">' + valText + d.unit + '</b>';
       remHTML +=
-        '<div style="flex:0 0 auto;background:var(--grouped);border-radius:14px;padding:12px 14px;' +
-          'display:flex;flex-direction:column;align-items:center;gap:5px;min-width:88px;' +
-          'border:0.5px solid '+(d.overdue ? 'var(--red)' : 'var(--sep)')+'">' +
-          '<div style="position:relative;width:56px;height:56px">' +
-            makeRing(pct, clr, d.overdue) +
-            '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">' +
-              centerContent +
-            '</div>' +
-          '</div>' +
-          '<div style="font-size:11px;font-weight:500;color:var(--text2);white-space:nowrap">' + d.name + '</div>' +
-          (d.overdue
-            ? '<div style="font-size:9px;font-weight:700;color:'+clr+';background:'+bgClr+';padding:2px 7px;border-radius:4px">Замените</div>'
-            : '<div style="font-size:15px;font-weight:700;color:'+clr+';letter-spacing:-0.5px;line-height:1">' +
-                d.val + '<span style="font-size:10px;font-weight:400;color:var(--text2)">' + d.unit + '</span>' +
-              '</div>'
-          ) +
+        '<div class="row">' +
+          '<div class="rem-row-icon" style="background:'+iconBg+';color:'+iconClr+'">' + d.svg + '</div>' +
+          '<div class="row-body"><div class="row-title">' + d.name + '</div></div>' +
+          '<div class="row-right">' + valHTML + '</div>' +
         '</div>';
     });
     remHTML += '</div>';
@@ -476,6 +462,14 @@ function renderHome(data) {
     </div>` : '';
 
   const quickHTML = secMap['quick'] !== false ? `
+    <div class="slbl">Последняя заправка</div>
+    <div class="group" id="homeLastFuelBlock">
+      <div class="row" onclick="location.href='?page=fuel'" style="cursor:pointer">
+        <div class="row-icon" style="background:var(--orange-bg);color:var(--orange)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M17 12h1a2 2 0 0 1 2 2v1a2 2 0 0 0 4 0V9l-3-3"/><path d="M3 22h18"/><path d="M7 14h4"/></svg></div>
+        <div class="row-body"><div class="row-title" id="homeLastFuelTitle">загрузка…</div><div class="row-sub" id="homeLastFuelSub2"></div></div>
+        <div class="row-right"><div class="chevron">${CHV}</div></div>
+      </div>
+    </div>
     <div class="slbl">Последнее обслуживание</div>
     <div class="group" id="homeLastServiceBlock">
       <div class="row" style="opacity:0.4">
@@ -515,7 +509,7 @@ function renderHome(data) {
       '<div class="hw" id="hw-km-week" onclick="location.href=\'?page=fuel\'">' +
         '<div class="hw-top">' +
           '<div class="hw-icon accent"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>' +
-          '<div class="hw-lbl">Пробег / нед.</div>' +
+          '<div class="hw-lbl">Расход газа</div>' +
         '</div>' +
         '<div class="hw-val accent" id="hwKmWeekVal">—<span class="hw-u"> км</span></div>' +
         '<div class="hw-sub" id="hwKmWeekSub">загрузка…</div>' +
@@ -608,6 +602,16 @@ function _populateHomeFromFuelCache() {
 
     const sorted = [...fuelData].sort((a,b) => parseCustomDate(b.date) - parseCustomDate(a.date));
 
+    // ── 0. Последняя заправка ────────────────────────────────────────────
+    var lfTitle = document.getElementById('homeLastFuelTitle');
+    var lfSub = document.getElementById('homeLastFuelSub2');
+    if (lfTitle && sorted[0]) {
+      var lf = sorted[0];
+      var lfType = (lf.fuelType||'').toLowerCase().includes('газ') ? 'газ' : 'бензин';
+      lfTitle.textContent = (lf.date||'') + ' · ' + lfType + ' ' + (lf.fuelAmount||'—') + ' л · ' + (lf.totalCost||'—') + ' zł';
+      if (lfSub) lfSub.textContent = lf.distance ? (lf.distance + ' км · ' + (lf.fuelConsumption||'—') + ' л/100') : '';
+    }
+
     // ── 1. Hero: прирост пробега за последний месяц ──────────────────────
     const now = new Date();
     const monthAgo = new Date(); monthAgo.setMonth(monthAgo.getMonth() - 1);
@@ -637,7 +641,7 @@ function _populateHomeFromFuelCache() {
     const hwKmVal = document.getElementById('hwKmWeekVal');
     const hwKmSub = document.getElementById('hwKmWeekSub');
     if (hwKmVal && weekKm !== null) {
-      hwKmVal.innerHTML = weekKm.km.toLocaleString('ru') + '<span class="hw-u"> км</span>';
+      hwKmVal.innerHTML = weekKm.km.toLocaleString('ru') + '<span class="hw-u"> км/нед.</span>';
       if (hwKmSub) hwKmSub.textContent = weekKm.label;
     } else if (hwKmVal) {
       hwKmVal.innerHTML = '—<span class="hw-u"> км</span>';
@@ -671,6 +675,14 @@ function _populateHomeFromFuelCache() {
     } else if (hwRangeVal) {
       hwRangeVal.innerHTML = '—<span class="hw-u"> км</span>';
       if (hwRangeSub) hwRangeSub.textContent = 'нет данных газа';
+    }
+
+    // Расход газа в первой мини-карточке (среднее последних 5 газовых)
+    if (hwKmVal && gasData.length >= 1) {
+      var last5c = gasData.slice(-5);
+      var avgConsHome = last5c.reduce((s,e) => s + parseFloat(e.fuelConsumption), 0) / last5c.length;
+      hwKmVal.innerHTML = avgConsHome.toFixed(2).replace('.', ',') + '<span class="hw-u"> л/100</span>';
+      if (hwKmSub) hwKmSub.textContent = weekKm ? ('пробег ' + weekKm.km.toLocaleString('ru') + ' км/нед.') : 'среднее · 5 заправок';
     }
 
     // ── 5. Виджет: Стоимость 1 км ────────────────────────────────────────

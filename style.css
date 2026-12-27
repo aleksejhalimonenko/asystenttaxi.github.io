@@ -1055,3 +1055,27 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 .tco-tl-track { padding: 8px 16px 12px !important; }
 .tco-tl-track::-webkit-scrollbar { display: none; }
 .tco-tl-card { user-select: none; -webkit-user-select: none; }
+
+/* ── 2026-12-27: gear in header, 5-item tab bar with center plus ── */
+.hdr-gear {
+  margin-left: auto; flex-shrink: 0;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--bg2); color: var(--text2);
+  border: 0.5px solid var(--sep);
+  display: flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
+.hdr-gear:active { opacity: 0.65; transform: scale(0.94); }
+.ios-hdr-top .km-badge { margin-left: 8px; }
+.tab-bar { padding-left: 6px; padding-right: 6px; }
+.tab.add-tab { padding-top: 0; }
+.add-plus {
+  width: 52px; height: 52px; border-radius: 50%;
+  background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 8px 22px rgba(10,132,255,0.45);
+}
+.tab.add-tab:active .add-plus { transform: scale(0.94); }
+.tab.add-tab::before { display: none; }
+/* deadline rows on home */
+.rem-row-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
