@@ -908,6 +908,24 @@ function _drawHomeSparkline(fuelData, mode) {
 // ── FUEL ───────────────────────────────────────────────
 function renderFuel(data) {
   if (!Array.isArray(data)) return;
+  if (!window._fuelAllData) window._fuelAllData = data;
+  var _allFuel = window._fuelAllData;
+  var _fuelYears = [...new Set(_allFuel.map(function(e){var d=parseCustomDate(e.date);return isNaN(d)?null:d.getFullYear();}).filter(Boolean))].sort(function(a,b){return b-a;});
+  var _fuelYear = window._fuelYear || 'all';
+  if (_fuelYear !== 'all') data = _allFuel.filter(function(e){return parseCustomDate(e.date).getFullYear() === parseInt(_fuelYear);});
+  var _fuelSegHTML = '<div class="ios-seg period-seg" id="fuelYearSeg">' +
+    '<div class="ios-seg-btn'+(_fuelYear==='all'?' active':'')+'" data-fyear="all">За всё время</div>' +
+    _fuelYears.map(function(y){return '<div class="ios-seg-btn'+(_fuelYear==y?' active':'')+'" data-fyear="'+y+'">'+y+'</div>';}).join('') + '</div>';
+  var _fuelCompareHTML = '';
+  if (_fuelYear !== 'all') {
+    var _cy = parseInt(_fuelYear), _now = new Date();
+    var _curTot = _allFuel.filter(function(e){var d=parseCustomDate(e.date);return d.getFullYear()===_cy && (_cy!==_now.getFullYear() || d<=_now);}).reduce(function(s,e){return s+(parseFloat(e.totalCost)||0);},0);
+    var _prevTot = _allFuel.filter(function(e){var d=parseCustomDate(e.date);var lim=new Date(_cy-1,_now.getMonth(),_now.getDate());return d.getFullYear()===_cy-1 && (_cy!==_now.getFullYear() || d<=lim);}).reduce(function(s,e){return s+(parseFloat(e.totalCost)||0);},0);
+    if (_prevTot > 0 && _curTot > 0) {
+      var _pc = Math.round((_curTot-_prevTot)/_prevTot*100);
+      _fuelCompareHTML = '<div class="hero-sub" style="color:'+(_pc<=0?'#1f9d4d':'#ff3b30')+';font-weight:600">'+(_pc<=0?'↓ ':'↑ +')+_pc+'% к '+(_cy-1)+' году'+(_cy===_now.getFullYear()?' за тот же период':'')+'</div>';
+    }
+  }
   const sorted = [...data].reverse();
   const latest = sorted[0] || {};
   const avgGas = calculateAverageConsumption(sorted);
@@ -1048,13 +1066,14 @@ function renderFuel(data) {
   if (DOM.headerSub) DOM.headerSub.textContent = totalFills + ' заправок';
   DOM.pageContent.innerHTML = `
     <div class="anim">
-
+      ${_fuelSegHTML}
       <!-- ① HERO: Всего на топливо -->
       <div class="hero orange">
-        <div class="hero-lbl">Всего на топливо</div>
+        <div class="hero-lbl">${_fuelYear==='all'?'Всего на топливо':_fuelYear+' год · топливо'}</div>
         <div class="hero-val">${Math.round(totalFuelCost).toLocaleString('ru')} <span class="hero-unit">zł</span></div>
         <div class="hero-sub">газ ${Math.round(gasData.reduce((s,e)=>s+(parseFloat(e.totalCost)||0),0)).toLocaleString('ru')} zł · бензин ${Math.round(petrolData.reduce((s,e)=>s+(parseFloat(e.totalCost)||0),0)).toLocaleString('ru')} zł</div>
         ${consTrendHTML ? '<div class="hero-sub">'+consTrendHTML+'</div>' : ''}
+        ${_fuelCompareHTML}
         <div class="hero-icon">
           <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M17 12h1a2 2 0 0 1 2 2v1a2 2 0 0 0 4 0V9l-3-3"/><path d="M3 22h18"/><path d="M7 14h4"/><path d="M7 10h4"/></svg>
         </div>
@@ -1261,7 +1280,7 @@ function renderFuel(data) {
       </div>
 
       <div class="group" id="historyList">
-        ${buildFillRows(filterDataByPeriod(sorted, 'month'))}
+        ${buildFillRows(_fuelYear==='all' ? filterDataByPeriod(sorted, 'month') : sorted)}
       </div>
 
     </div>
@@ -1280,6 +1299,13 @@ function renderFuel(data) {
       this.classList.add('active');
       window._activePeriod = this.dataset.period;
       _applyHistoryFilters();
+    });
+  });
+
+  document.querySelectorAll('#fuelYearSeg .ios-seg-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      window._fuelYear = this.dataset.fyear;
+      renderFuel(window._fuelAllData);
     });
   });
 
@@ -3110,22 +3136,23 @@ function renderTCO(data) {
   window._tcoCcy = ccy;
 
   var years = Object.keys(data.byYear||{}).map(Number).sort(function(a,b){return b-a;});
-  var yearChips = '<div class="chip'+(window._activeTcoYear==='all'?' active':'')+'" data-year="all">Все</div>';
+  var yearChips = '<div class="ios-seg period-seg" id="tcoYearSeg"><div class="ios-seg-btn'+(window._activeTcoYear==='all'?' active':'')+'" data-year="all">За всё время</div>';
   years.forEach(function(y){
-    yearChips += '<div class="chip'+(window._activeTcoYear==y?' active':'')+'" data-year="'+y+'">'+y+'</div>';
+    yearChips += '<div class="ios-seg-btn'+(window._activeTcoYear==y?' active':'')+'" data-year="'+y+'">'+y+'</div>';
   });
+  yearChips += '</div>';
 
   DOM.pageContent.innerHTML =
     '<div class="anim">'+
+    yearChips+
     _buildTcoHero(data, ccy, window._activeTcoYear||'all')+
-    '<div class="chips" id="tcoYearChips" style="margin-bottom:4px">'+yearChips+'</div>'+
     '<div id="tcoStatsArea"></div>'+
     '<div id="tcoSavingsArea">'+_buildSavingsCard(data, ccy)+'</div>'+
     '</div>';
 
-  document.querySelectorAll('#tcoYearChips .chip').forEach(function(chip){
+  document.querySelectorAll('#tcoYearSeg .ios-seg-btn').forEach(function(chip){
     chip.addEventListener('click', function(){
-      document.querySelectorAll('#tcoYearChips .chip').forEach(function(c){c.classList.remove('active');});
+      document.querySelectorAll('#tcoYearSeg .ios-seg-btn').forEach(function(c){c.classList.remove('active');});
       this.classList.add('active');
       window._activeTcoYear = this.dataset.year;
       _updateTcoStats();
@@ -3200,6 +3227,20 @@ function renderTCO(data) {
   }, 200);
 }
 
+function _tcoCompareHTML(data, yearSel) {
+  if (!yearSel || yearSel === 'all' || !data.monthlyByYear) return '';
+  var y = parseInt(yearSel), now = new Date(), curM = now.getMonth()+1;
+  var months = (y === now.getFullYear()) ? curM : 12;
+  var cur = 0, prev = 0;
+  for (var m = 1; m <= months; m++) {
+    var k = String(m).padStart(2,'0');
+    cur += data.monthlyByYear[y+'-'+k] || 0;
+    prev += data.monthlyByYear[(y-1)+'-'+k] || 0;
+  }
+  if (!(prev > 0) || !(cur > 0)) return '';
+  var pc = Math.round((cur-prev)/prev*100);
+  return '<div class="hero-sub" style="color:'+(pc<=0?'#1f9d4d':'#ff3b30')+';font-weight:600">'+(pc<=0?'↓ ':'↑ +')+pc+'% к '+(y-1)+' году'+(y===now.getFullYear()?' за тот же период':'')+'</div>';
+}
 function _buildTcoHero(data, ccy, yearSel) {
   var fmt = function(v){return Math.round(v).toLocaleString('ru');};
   var costPerKm = data.costPerKm;
@@ -3244,6 +3285,7 @@ function _buildTcoHero(data, ccy, yearSel) {
     '<div class="hero-lbl">'+(yearSel&&yearSel!=='all'?('За '+yearSel+' год'):'За всё время')+'</div>'+
     '<div class="hero-val">'+fmt(totalCost)+' <span class="hero-unit">'+ccy+'</span></div>'+
     '<div class="hero-sub">'+costPerKm+' '+ccy+' за километр владения</div>'+
+    _tcoCompareHTML(data, yearSel)+
     '<div class="hero-icon"><svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></div>'+
   '</div>';
 }

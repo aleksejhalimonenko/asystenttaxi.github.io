@@ -1523,3 +1523,9 @@ html, body { background: #f2f2f7; color: var(--text); }
 .tco-prog-track { height:4px; background:rgba(0,0,0,0.05); border-radius:2px; }
 .tco-prog-fill { border-radius:2px; }
 #tcoYearChips .chip.active { background:#111; color:#fff; border-color:transparent; }
+
+/* Сегмент периода iOS */
+.period-seg { display:flex; overflow-x:auto; -webkit-overflow-scrolling:touch; margin-bottom:12px; scrollbar-width:none; }
+.period-seg::-webkit-scrollbar { display:none; }
+.period-seg .ios-seg-btn { flex:1 0 auto; text-align:center; padding:7px 14px; }
+.period-seg .ios-seg-btn.active { font-weight:700; }
