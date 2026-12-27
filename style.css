@@ -1554,3 +1554,23 @@ html, body { background: #f2f2f7; color: var(--text); }
 .svc-form-chips .chip { font-family:inherit; font-size:13px; padding:6px 13px; border-radius:16px; cursor:pointer; }
 .svc-form-chips .chip.active { background:#111; color:#fff; border-color:transparent; font-weight:600; }
 .svc-desc { flex:1; text-align:right; font-size:15px; color:#111; }
+
+/* главная: карточка пробега с прогрессом до масла */
+.hero-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.hero-oil-lbl { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.hero-oil-track { height: 6px; background: rgba(0,0,0,0.06); border-radius: 3px; margin-top: 12px; overflow: hidden; }
+.hero-oil-fill { height: 6px; border-radius: 3px; }
+.hero-oil-caps { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; color: #8a8a93; margin-top: 6px; }
+.hero-oil-caps span { white-space: nowrap; }
+
+/* главная: расход по месяцам столбиками */
+.home-bars { display: flex; align-items: flex-end; gap: 7px; height: 58px; margin-top: 12px; }
+.home-bar-col { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.home-bar { width: 100%; border-radius: 6px 6px 3px 3px; }
+.home-bar-labels { display: flex; gap: 7px; margin-top: 6px; }
+.home-bar-lbl { flex: 1; text-align: center; font-size: 10px; color: #8a8a93; }
+
+/* главная: последнее, сумма и расход справа без переносов */
+.home-last-right { flex: none; text-align: right; white-space: nowrap; }
+.home-last-right b { white-space: nowrap; font-size: 15px; color: #111; }
+.home-last-right span { display: block; white-space: nowrap; font-size: 12px; color: #8a8a93; margin-top: 1px; }
