@@ -468,6 +468,7 @@ function renderHome(data) {
         <span style="font-size:13px;color:#8a8a93">по месяцам</span>
         <span style="font-size:13px;color:#8a8a93" id="homeSparkAvg"></span>
       </div>
+      <div id="homeSparkSel" style="margin-top:10px;font-size:15px"></div>
       <div id="homeSparkBars"></div>
       <div id="homeSparkEmpty" style="display:none;text-align:center;padding:20px 0;font-size:13px;color:var(--text2)">Нет данных о расходе</div>
     </div>` : '';
@@ -809,8 +810,24 @@ function _drawHomeSparkline(fuelData, mode) {
     byMonth[key].cnt++;
   });
   var keys = Object.keys(byMonth).sort().slice(-6);
+  // Километры, литры и сумма месяца — по всем заправкам этого типа, не только с расходом
+  var totals = {};
+  fuelData.forEach(function(e) {
+    var t = (e.fuelType||'').toLowerCase();
+    var isType = mode === 'petrol' ? (t.includes('бензин') || t.includes('petrol')) : t.includes('газ');
+    if (!isType) return;
+    var d = parseCustomDate(e.date);
+    if (isNaN(d)) return;
+    var key = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+    if (!totals[key]) totals[key] = {km:0, liters:0, cost:0};
+    totals[key].km += n(e.distance) || 0;
+    totals[key].liters += n(e.fuelAmount) || 0;
+    totals[key].cost += n(e.totalCost) || 0;
+  });
   var months = keys.map(function(k) {
-    return {key:k, avg: byMonth[k].sum / byMonth[k].cnt, date: byMonth[k].date};
+    var tt = totals[k] || {km:0, liters:0, cost:0};
+    return {key:k, avg: byMonth[k].sum / byMonth[k].cnt, date: byMonth[k].date,
+            km: tt.km, liters: tt.liters, cost: tt.cost};
   });
   var totalAvg = months.reduce(function(s,m){return s+m.avg;},0) / months.length;
   if (avgEl) avgEl.textContent = 'среднее ' + totalAvg.toFixed(2).replace('.', ',') + ' л/100';
@@ -818,15 +835,36 @@ function _drawHomeSparkline(fuelData, mode) {
   var now = new Date();
   var nowKey = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
   var names = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
-  var bars = months.map(function(m) {
-    var h = Math.max(12, Math.round(m.avg / maxV * 100));
-    var clr = m.key === nowKey ? '#ff9500' : '#ffd9a0';
-    return '<div class="home-bar-col"><div class="home-bar" style="height:' + h + '%;background:' + clr + '"></div></div>';
-  }).join('');
-  var labels = months.map(function(m) {
-    return '<div class="home-bar-lbl">' + names[m.date.getMonth()] + '</div>';
-  }).join('');
-  barsEl.innerHTML = '<div class="home-bars">' + bars + '</div><div class="home-bar-labels">' + labels + '</div>';
+  var fullNames = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  var selIdx = months.findIndex(function(m){return m.key === nowKey;});
+  if (selIdx < 0) selIdx = months.length - 1;
+  var selEl = document.getElementById('homeSparkSel');
+  function drawSpark() {
+    var bars = months.map(function(m, i) {
+      var h = Math.max(12, Math.round(m.avg / maxV * 100));
+      var clr = i === selIdx ? '#ff9500' : '#ffd9a0';
+      return '<div class="home-bar-col" data-spark-idx="' + i + '" style="cursor:pointer"><div class="home-bar" style="height:' + h + '%;background:' + clr + ';transition:background .15s"></div></div>';
+    }).join('');
+    var labels = months.map(function(m, i) {
+      var st = i === selIdx ? ' style="color:#ff9500;font-weight:700;cursor:pointer"' : ' style="cursor:pointer"';
+      return '<div class="home-bar-lbl" data-spark-idx="' + i + '"' + st + '>' + names[m.date.getMonth()] + '</div>';
+    }).join('');
+    barsEl.innerHTML = '<div class="home-bars">' + bars + '</div><div class="home-bar-labels">' + labels + '</div>';
+    barsEl.querySelectorAll('[data-spark-idx]').forEach(function(el) {
+      el.addEventListener('click', function() {
+        selIdx = parseInt(el.getAttribute('data-spark-idx'), 10);
+        drawSpark();
+      });
+    });
+    if (selEl && months[selIdx]) {
+      var m = months[selIdx];
+      selEl.innerHTML = '<b>' + fullNames[m.date.getMonth()] + ' ' + m.date.getFullYear() + '</b> · ' +
+        m.avg.toFixed(2).replace('.', ',') + ' л/100' +
+        ' <span style="color:#8a8a93;font-size:13px">· ' + Math.round(m.km).toLocaleString('ru') + ' км · ' +
+        Math.round(m.liters).toLocaleString('ru') + ' л · ' + Math.round(m.cost).toLocaleString('ru') + ' zł</span>';
+    }
+  }
+  drawSpark();
 }
 
 function renderFuel(data) {
