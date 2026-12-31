@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apple Pay Log</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:#f4f5f7; --surface:#ffffff; --surface2:#eceef2; --text:#14161a;
+  --muted:#7a8089; --accent:#2f7cf6; --on-accent:#ffffff; --border:#e2e5ea;
+  --shadow:0 8px 24px rgba(20,22,26,.08);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0f1115;--surface:#1a1d23;--surface2:#262b34;--text:#f2f4f7;
+    --muted:#9aa3af;--accent:#4b93ff;--border:#2b3039;--shadow:0 8px 24px rgba(0,0,0,.35)}
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  background:var(--bg);color:var(--text)}
+.wrap{max-width:440px;margin:0 auto;padding:14px 14px 96px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.brand{font-weight:850;font-size:19px}.sub,.small,.meta,.note{color:var(--muted);font-size:12px}
+.sub{margin-top:2px}
+.hero,.card,.row{background:var(--surface);border:1px solid var(--border)}
+.hero{border-radius:22px;padding:17px;box-shadow:var(--shadow)}
+.label{color:var(--muted);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.total{font-size:37px;font-weight:850;letter-spacing:-.04em;margin:4px 0}
+.meta{font-size:13px}
+.seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;background:var(--surface2);
+  border-radius:13px;padding:4px;margin:14px 0 10px}
+.seg button,.nav button,.chip,.quick button{border:0;font:inherit;font-weight:750;cursor:pointer}
+.seg button{background:transparent;color:var(--muted);border-radius:10px;padding:8px 4px}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.bar{height:8px;background:var(--surface2);border-radius:99px;overflow:hidden;margin:8px 0 6px}
+.fill{height:100%;background:var(--accent);border-radius:99px}
+.fill.over{background:#e5484d}
+.quick{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0}
+.quick button{background:var(--surface);color:var(--text);border:1px solid var(--border);
+  border-radius:15px;padding:11px 5px;font-size:13px}
+.quick button.primary{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.card{border-radius:18px;padding:14px}.num{font-size:20px;font-weight:850;margin-top:3px}
+h3{font-size:15px;margin:18px 2px 9px}
+.row{display:flex;align-items:center;gap:11px;border-radius:16px;padding:12px;margin-bottom:8px;
+  width:100%;text-align:left;color:var(--text);font:inherit}
+button.row{cursor:pointer}
+.ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-weight:850;
+  background:var(--surface2);color:var(--accent);flex:0 0 auto}
+.grow{flex:1;min-width:0}
+.name{font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{font-weight:850;white-space:nowrap}
+.search,.field{width:100%;border:1px solid var(--border);background:var(--surface);
+  color:var(--text);border-radius:14px;padding:12px;font:inherit;margin-bottom:10px}
+.chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.chip{white-space:nowrap;background:var(--surface2);color:var(--muted);
+  border-radius:999px;padding:7px 11px;font-size:12px}
+.chip.on{background:var(--accent);color:var(--on-accent)}
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));
+  width:min(412px,calc(100% - 28px));display:grid;grid-template-columns:repeat(4,1fr);gap:3px;
+  background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:5px;
+  box-shadow:var(--shadow);z-index:20}
+.nav button{background:transparent;color:var(--muted);border-radius:12px;padding:10px 2px;font-size:12px}
+.nav button.on{background:var(--accent);color:var(--on-accent)}
+.switch{width:46px;height:28px;border-radius:99px;border:1px solid var(--border);
+  background:var(--surface2);position:relative;cursor:pointer;flex:0 0 auto}
+.switch:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;
+  border-radius:50%;background:var(--surface);box-shadow:0 1px 5px rgba(0,0,0,.25);transition:.18s}
+.switch.on{background:var(--accent)}.switch.on:after{left:21px}
+.sheet{background:var(--surface);border:1px solid var(--border);border-radius:20px;
+  padding:16px;margin-top:12px;box-shadow:var(--shadow)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+.actions button{border:0;border-radius:14px;padding:12px;font:inherit;font-weight:800;cursor:pointer}
+.cancel{background:var(--surface2);color:var(--text)}
+.save{background:var(--accent);color:var(--on-accent)}
+select.field{appearance:none}
+.note{line-height:1.45;margin:10px 2px}
+.chart{display:flex;align-items:flex-end;gap:8px;height:104px;padding:14px 4px 0}
+.day{flex:1;text-align:center}
+.col{width:100%;min-height:4px;background:var(--accent);border-radius:8px 8px 3px 3px}
+.day span{display:block;color:var(--muted);font-size:11px;margin-top:6px}
+.gate{text-align:center;padding:64px 22px}
+.gate .big{font-size:44px;margin-bottom:14px}
+.spinner{width:34px;height:34px;border:3px solid var(--surface2);border-top-color:var(--accent);
+  border-radius:50%;margin:70px auto 16px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:30;
+  background:var(--text);color:var(--bg);border-radius:12px;padding:10px 16px;
+  font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;max-width:90%}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+// Same Apps Script web app that receives PayLog payments.
+var API_URL = 'https://script.google.com/macros/s/AKfycbzC0NbCyLU1Q7Mzy1D1IVMydWyjjEYxiMKH2xDsIgu1a721CKRw8Ob7uBdNtMZcB3O4/exec';
+
+var tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+var initData = tg ? tg.initData : '';
+
+var state = {
+  loading: true, error: null,
+  payments: [], settings: null, categories: [], rules: [],
+  period: 'today', tab: 'home',
+  query: '', filter: 'Все', selected: null, adding: false, saving: false
+};
+
+function esc(s) {
+  return String(s === null || s === undefined ? '' : s)
+    .replace(/[&<>"']/g, function (c) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+}
+function fmt(n) {
+  var v = Math.round(Number(n) * 100) / 100;
+  var parts = v.toFixed(2).split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return parts.join(',') + ' zł';
+}
+function toast(text) {
+  var el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  setTimeout(function () { el.classList.remove('show'); }, 2200);
+}
+
+// ---------- Telegram theme ----------
+function applyTheme() {
+  if (!tg) return;
+  tg.ready();
+  if (tg.expand) tg.expand();
+  var p = tg.themeParams || {};
+  var root = document.documentElement.style;
+  if (p.bg_color) root.setProperty('--bg', p.bg_color);
+  if (p.secondary_bg_color) root.setProperty('--surface', p.secondary_bg_color);
+  if (p.section_bg_color) root.setProperty('--surface', p.section_bg_color);
+  if (p.text_color) root.setProperty('--text', p.text_color);
+  if (p.hint_color) root.setProperty('--muted', p.hint_color);
+  if (p.button_color) root.setProperty('--accent', p.button_color);
+  if (p.button_text_color) root.setProperty('--on-accent', p.button_text_color);
+  if (tg.onEvent) tg.onEvent('themeChanged', applyTheme);
+}
+
+// ---------- API ----------
+function api(action, payload) {
+  var controller = window.AbortController ? new AbortController() : null;
+  var timer = controller ? setTimeout(function () { controller.abort(); }, 20000) : null;
+  return fetch(API_URL, {
+    method: 'POST',
+    headers: {'Content-Type': 'text/plain;charset=utf-8'},
+    body: JSON.stringify({action: action, initData: initData, payload: payload || {}}),
+    signal: controller ? controller.signal : undefined
+  }).then(function (res) {
+    if (timer) clearTimeout(timer);
+    return res.text();
+  }).then(function (text) {
+    var data;
+    try { data = JSON.parse(text); }
+    catch (e) { throw new Error('Сервер вернул не JSON. Проверь деплой Apps Script.'); }
+    if (!data.ok) {
+      var messages = {
+        unauthorized: 'Доступ запрещён: приложение открыто не владельцем.',
+        owner_not_bound: 'Владелец ещё не привязан. Открой бота и нажми /start.',
+        bot_not_configured: 'Бот ещё не настроен на сервере (нет BOT_TOKEN).'
+      };
+      throw new Error(messages[data.error] || ('Ошибка сервера: ' + data.error));
+    }
+    return data;
+  }).catch(function (err) {
+    if (timer) clearTimeout(timer);
+    if (err && err.name === 'AbortError') {
+      throw new Error('Сервер не ответил за 20 секунд. Проверь интернет и попробуй ещё раз.');
+    }
+    throw err;
+  });
+}
+
+function load() {
+  state.loading = true; state.error = null; render();
+  api('bootstrap').then(function (data) {
+    state.payments = data.payments || [];
+    state.settings = data.settings;
+    state.categories = data.categories || [];
+    state.rules = data.rules || [];
+    state.loading = false;
+    render();
+  }).catch(function (err) {
+    state.loading = false;
+    state.error = String(err && err.message ? err.message : err);
+    render();
+  });
+}
+
+// ---------- period maths (dates are 'yyyy-MM-dd HH:mm:ss', Europe/Warsaw) ----------
+function todayYmd() {
+  var now = new Date();
+  // Warsaw date via Intl, so the phone timezone cannot shift the day.
+  var parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(now);
+  return parts; // en-CA gives yyyy-MM-dd
+}
+function addDays(ymd, days) {
+  var p = ymd.split('-');
+  return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + days)).toISOString().slice(0, 10);
+}
+function weekStart(ymd) {
+  var p = ymd.split('-');
+  var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+function periodBounds(period) {
+  var today = todayYmd();
+  if (period === 'today') return {from: today, to: addDays(today, 1), label: 'Сегодня'};
+  if (period === 'week') {
+    var ws = weekStart(today);
+    return {from: ws, to: addDays(ws, 7), label: 'Эта неделя'};
+  }
+  var first = today.slice(0, 8) + '01';
+  var y = +today.slice(0, 4), m = +today.slice(5, 7);
+  var next = m === 12 ? (y + 1) + '-01-01' : y + '-' + ('0' + (m + 1)).slice(-2) + '-01';
+  return {from: first, to: next, label: 'Этот месяц'};
+}
+function inPeriod(p, b) {
+  var day = String(p.date).slice(0, 10);
+  return day >= b.from && day < b.to;
+}
+function sum(list) { return list.reduce(function (s, p) { return s + p.amount; }, 0); }
+function sortedDesc(list) {
+  return list.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+}
+function prettyDate(dateStr) {
+  var s = String(dateStr);
+  var months = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+  var day = parseInt(s.slice(8, 10), 10);
+  var mon = months[parseInt(s.slice(5, 7), 10) - 1] || '';
+  var time = s.slice(11, 16);
+  var today = todayYmd();
+  if (s.slice(0, 10) === today) return 'сегодня' + (time ? ' · ' + time : '');
+  if (s.slice(0, 10) === addDays(today, -1)) return 'вчера' + (time ? ' · ' + time : '');
+  return day + ' ' + mon + (time ? ' · ' + time : '');
+}
+
+// ---------- pieces ----------
+function txRows(list) {
+  if (!list.length) return '<div class="note">Оплат здесь пока нет.</div>';
+  return list.map(function (t) {
+    return '<button class="row" data-tx="' + t.id + '">' +
+      '<span class="ico">' + esc((t.merchant || '?').charAt(0).toUpperCase()) + '</span>' +
+      '<span class="grow"><span class="name">' + esc(t.merchant) + '</span><br>' +
+      '<span class="small">' + esc(t.category) + ' · ' + esc(prettyDate(t.date)) + '</span></span>' +
+      '<span class="amt">−' + fmt(t.amount) + '</span></button>';
+  }).join('');
+}
+function detailSheet() {
+  var t = state.payments.filter(function (p) { return p.id === state.selected; })[0];
+  if (!t) return '';
+  return '<div class="sheet"><div class="label">Детали оплаты</div>' +
+    '<div class="total" style="font-size:29px">−' + fmt(t.amount) + '</div>' +
+    '<div class="meta">' + esc(t.merchant) + ' · ' + esc(prettyDate(t.date)) + '<br>' +
+    esc(t.source || 'Apple Pay') + (t.card ? ' · ' + esc(t.card) : '') +
+    (t.note ? '<br>' + esc(t.note) : '') + '</div>' +
+    '<h3>Категория</h3><select class="field" id="catSelect">' +
+    state.categories.map(function (c) {
+      return '<option' + (c === t.category ? ' selected' : '') + '>' + esc(c) + '</option>';
+    }).join('') + '</select>' +
+    '<div class="note">Смена категории запомнит правило: этот магазин дальше будет попадать сюда сам.</div>' +
+    '<div class="actions"><button class="cancel" id="closeDetail">Закрыть</button>' +
+    '<button class="save" id="saveCat"' + (state.saving ? ' disabled' : '') + '>Сохранить</button></div></div>';
+}
+function addForm() {
+  if (!state.adding) return '';
+  return '<div class="sheet"><div class="label">Ручной расход</div>' +
+    '<h3 style="margin-top:6px">Наличные или другая карта</h3>' +
+    '<input class="field" id="addName" placeholder="Магазин или описание">' +
+    '<input class="field" id="addAmount" inputmode="decimal" placeholder="Сумма, zł">' +
+    '<select class="field" id="addCat">' +
+    state.categories.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') +
+    '</select><input class="field" id="addNote" placeholder="Заметка (необязательно)">' +
+    '<div class="actions"><button class="cancel" id="cancelAdd">Отмена</button>' +
+    '<button class="save" id="saveAdd"' + (state.saving ? ' disabled' : '') + '>Добавить</button></div></div>';
+}
+function toggleRow(key, title, desc) {
+  var on = state.settings && Number(state.settings[key]) === 1;
+  return '<div class="row"><div class="grow"><div class="name">' + title + '</div>' +
+    '<div class="small">' + desc + '</div></div>' +
+    '<button class="switch' + (on ? ' on' : '') + '" data-toggle="' + key +
+    '" aria-label="' + title + '"></button></div>';
+}
+
+// ---------- screens ----------
+function screenHome() {
+  var b = periodBounds(state.period);
+  var list = state.payments.filter(function (p) { return inPeriod(p, b); });
+  var total = sum(list);
+  var monthTotal = sum(state.payments.filter(function (p) {
+    return inPeriod(p, periodBounds('month'));
+  }));
+  var budget = state.settings ? Number(state.settings.budget) : 0;
+  var pct = budget > 0 ? Math.round(monthTotal / budget * 100) : 0;
+  var biggest = list.reduce(function (a, p) { return !a || p.amount > a.amount ? p : a; }, null);
+  var last = sortedDesc(state.payments)[0];
+  return '<section class="hero"><div class="label">' + b.label + ' · Apple Pay</div>' +
+    '<div class="total">' + fmt(total) + '</div>' +
+    '<div class="meta">' + list.length + ' оплат · средний чек ' +
+    fmt(list.length ? total / list.length : 0) + '</div>' +
+    '<div class="seg">' + [['today','Сегодня'],['week','Неделя'],['month','Месяц']]
+      .map(function (pair) {
+        return '<button data-period="' + pair[0] + '"' +
+          (state.period === pair[0] ? ' class="on"' : '') + '>' + pair[1] + '</button>';
+      }).join('') + '</div>' +
+    '<div class="label">Лимит месяца</div>' +
+    '<div class="bar"><div class="fill' + (pct > 100 ? ' over' : '') +
+    '" style="width:' + Math.min(100, pct) + '%"></div></div>' +
+    '<div class="meta">Потрачено ' + fmt(monthTotal) + ' из ' + fmt(budget) + ' · ' + pct + '%</div></section>' +
+    '<div class="quick"><button class="primary" id="openAdd">+ Расход</button>' +
+    '<button data-go="history">Поиск</button><button id="exportBtn">Экспорт CSV</button></div>' +
+    addForm() +
+    '<div class="grid"><div class="card"><div class="label">Самая крупная</div>' +
+    '<div class="num">' + (biggest ? fmt(biggest.amount) : '—') + '</div>' +
+    '<div class="small">' + (biggest ? esc(biggest.merchant) : 'нет оплат') + '</div></div>' +
+    '<div class="card"><div class="label">Синхронизация</div>' +
+    '<div class="num">' + (last ? 'Работает' : '—') + '</div>' +
+    '<div class="small">' + (last
+      ? 'Последняя запись: ' + esc(prettyDate(last.date))
+      : 'Записей ещё нет') + ' · досыл в 23:30</div></div></div>' +
+    '<h3>Последние оплаты</h3>' + txRows(sortedDesc(state.payments).slice(0, 7)) + detailSheet();
+}
+
+function screenHistory() {
+  var q = state.query.trim().toLowerCase();
+  var list = sortedDesc(state.payments).filter(function (p) {
+    if (state.filter !== 'Все' && p.category !== state.filter) return false;
+    if (!q) return true;
+    return (p.merchant + ' ' + p.category + ' ' + (p.note || '')).toLowerCase().indexOf(q) !== -1;
+  });
+  return '<section class="hero"><div class="label">История</div>' +
+    '<div class="total" style="font-size:30px">' + fmt(sum(list)) + '</div>' +
+    '<div class="meta">' + list.length + ' оплат' +
+    (state.filter !== 'Все' ? ' · ' + esc(state.filter) : '') + '</div></section>' +
+    '<h3>Поиск и фильтры</h3>' +
+    '<input class="search" id="search" placeholder="Магазин, категория, заметка" value="' +
+    esc(state.query) + '">' +
+    '<div class="chips">' + ['Все'].concat(state.categories).map(function (c) {
+      return '<button class="chip' + (state.filter === c ? ' on' : '') +
+        '" data-filter="' + esc(c) + '">' + esc(c) + '</button>';
+    }).join('') + '</div>' + txRows(list) + detailSheet();
+}
+
+function screenAnalytics() {
+  var b = periodBounds('month');
+  var list = state.payments.filter(function (p) { return inPeriod(p, b); });
+  var total = sum(list);
+  var byCat = {}, byMerchant = {};
+  list.forEach(function (p) {
+    byCat[p.category] = (byCat[p.category] || 0) + p.amount;
+    byMerchant[p.merchant] = (byMerchant[p.merchant] || 0) + p.amount;
+  });
+  var catRows = Object.keys(byCat).sort(function (a, c) { return byCat[c] - byCat[a]; })
+    .map(function (c) {
+      var pct = total ? Math.round(byCat[c] / total * 100) : 0;
+      return '<div class="row"><div class="ico">' + esc(c.charAt(0)) + '</div>' +
+        '<div class="grow"><div class="name">' + esc(c) + '</div>' +
+        '<div class="bar"><div class="fill" style="width:' + pct + '%"></div></div>' +
+        '<div class="small">' + pct + '% расходов месяца</div></div>' +
+        '<div class="amt">' + fmt(byCat[c]) + '</div></div>';
+    }).join('') || '<div class="note">В этом месяце оплат пока нет.</div>';
+  var today = todayYmd();
+  var days = [];
+  for (var i = 6; i >= 0; i--) {
+    var day = addDays(today, -i);
+    days.push({day: day, total: sum(state.payments.filter(function (p) {
+      return String(p.date).slice(0, 10) === day;
+    }))});
+  }
+  var maxDay = Math.max.apply(null, days.map(function (d) { return d.total; }).concat([1]));
+  var chart = days.map(function (d) {
+    var h = d.total ? Math.max(8, Math.round(d.total / maxDay * 82)) : 4;
+    return '<div class="day"><div class="col" style="height:' + h + 'px"></div>' +
+      '<span>' + parseInt(d.day.slice(8, 10), 10) + '</span></div>';
+  }).join('');
+  var biggest = list.reduce(function (a, p) { return !a || p.amount > a.amount ? p : a; }, null);
+  var topMerchant = Object.keys(byMerchant).sort(function (a, c) {
+    return byMerchant[c] - byMerchant[a];
+  })[0];
+  var subs = byCat['Подписки'] || 0;
+  var insights = [];
+  if (biggest && total) {
+    insights.push('Одна покупка (' + esc(biggest.merchant) + ', ' + fmt(biggest.amount) +
+      ') дала ' + Math.round(biggest.amount / total * 100) + '% расходов месяца.');
+  }
+  if (topMerchant) {
+    insights.push('Чаще всего деньги уходят в ' + esc(topMerchant) +
+      ' — ' + fmt(byMerchant[topMerchant]) + ' за месяц.');
+  }
+  if (subs) insights.push('Подписки в этом месяце: ' + fmt(subs) + '.');
+  if (!insights.length) insights.push('Выводы появятся, когда накопятся оплаты.');
+  return '<section class="hero"><div class="label">Аналитика · этот месяц</div>' +
+    '<div class="total" style="font-size:30px">' + fmt(total) + '</div>' +
+    '<div class="meta">Последние 7 дней</div><div class="chart">' + chart + '</div></section>' +
+    '<div class="grid"><div class="card"><div class="label">Средний чек</div>' +
+    '<div class="num">' + fmt(list.length ? total / list.length : 0) + '</div>' +
+    '<div class="small">за ' + list.length + ' оплат месяца</div></div>' +
+    '<div class="card"><div class="label">Крупнейшая</div>' +
+    '<div class="num">' + (biggest ? fmt(biggest.amount) : '—') + '</div>' +
+    '<div class="small">' + (biggest ? esc(biggest.merchant) : 'нет оплат') + '</div></div></div>' +
+    '<h3>Категории</h3>' + catRows +
+    '<h3>Выводы</h3>' + insights.map(function (text) {
+      return '<div class="row"><div class="grow"><div class="name" style="white-space:normal">' +
+        text + '</div></div></div>';
+    }).join('');
+}
+
+function screenSettings() {
+  var s = state.settings || {};
+  var cards = {};
+  state.payments.forEach(function (p) { if (p.card) cards[p.card] = true; });
+  var cardRows = Object.keys(cards).map(function (card) {
+    return '<div class="row"><div class="ico">V</div><div class="grow">' +
+      '<div class="name">' + esc(card) + '</div>' +
+      '<div class="small">Apple Pay · PayLog</div></div><div class="amt">OK</div></div>';
+  }).join('') || '<div class="note">Карты появятся после первых оплат.</div>';
+  var ruleRows = state.rules.map(function (r) {
+    return '<div class="row"><div class="grow"><div class="name">' + esc(r.merchant) +
+      ' → ' + esc(r.category) + '</div>' +
+      '<div class="small">Выученное правило</div></div></div>';
+  }).join('') || '<div class="note">Правил пока нет: смени категорию у оплаты, и магазин запомнится.</div>';
+  return '<section class="hero"><div class="label">Настройки</div>' +
+    '<div class="total" style="font-size:30px">Бот и правила</div>' +
+    '<div class="meta">Доступ только твоему Telegram</div></section>' +
+    '<h3>Уведомления</h3>' +
+    toggleRow('notify', 'Каждая оплата', 'Сразу после записи в таблицу') +
+    toggleRow('large', 'Крупные покупки', 'Отдельный сигнал от ' + fmt(Number(s.threshold) || 0)) +
+    toggleRow('evening', 'Итог дня', 'Вечером около 23:35: сумма, число оплат, топ') +
+    toggleRow('weekly', 'Итог недели', 'В понедельник утром, за прошлую неделю') +
+    '<h3>Лимиты</h3>' +
+    '<div class="card"><div class="label">Лимит месяца, zł</div>' +
+    '<input class="field" id="budgetInput" inputmode="decimal" value="' +
+    esc(s.budget) + '" style="margin:8px 0 0"></div>' +
+    '<div class="card" style="margin-top:10px"><div class="label">Порог крупной покупки, zł</div>' +
+    '<input class="field" id="thresholdInput" inputmode="decimal" value="' +
+    esc(s.threshold) + '" style="margin:8px 0 0"></div>' +
+    '<h3>Автокатегории</h3>' + ruleRows +
+    '<h3>Карты и синхронизация</h3>' + cardRows +
+    '<div class="note">Офлайн-оплаты досылаются из paylog.csv в 23:30, дубли сервер отсекает. ' +
+    'Экспорт CSV — на главной.</div>';
+}
+
+// ---------- render ----------
+function render() {
+  var app = document.getElementById('app');
+  if (!initData) {
+    app.innerHTML = '<div class="gate"><div class="big">💳</div>' +
+      '<h2>Apple Pay Log</h2><p class="meta">Открой приложение из Telegram: ' +
+      'кнопка в боте или меню приложения. В обычном браузере данные не показываются.</p></div>';
+    return;
+  }
+  if (state.loading) {
+    app.innerHTML = '<div class="spinner"></div>' +
+      '<p class="meta" style="text-align:center">Загружаю оплаты из таблицы…</p>';
+    return;
+  }
+  if (state.error) {
+    app.innerHTML = '<div class="gate"><div class="big">⚠️</div><h2>Не загрузилось</h2>' +
+      '<p class="meta">' + esc(state.error) + '</p>' +
+      '<div class="actions" style="max-width:280px;margin:18px auto">' +
+      '<button class="save" id="retryBtn">Попробовать ещё раз</button></div></div>';
+    document.getElementById('retryBtn').onclick = load;
+    return;
+  }
+  var body = state.tab === 'home' ? screenHome()
+    : state.tab === 'history' ? screenHistory()
+    : state.tab === 'analytics' ? screenAnalytics()
+    : screenSettings();
+  app.innerHTML =
+    '<div class="top"><div><div class="brand">Apple Pay Log</div>' +
+    '<div class="sub">Расходы Лёши · Wrocław</div></div></div>' + body +
+    '<nav class="nav">' + [['home','Главная'],['history','История'],
+      ['analytics','Аналитика'],['settings','Настройки']]
+      .map(function (pair) {
+        return '<button data-tab="' + pair[0] + '"' +
+          (state.tab === pair[0] ? ' class="on"' : '') + '>' + pair[1] + '</button>';
+      }).join('') + '</nav>';
+  bind();
+}
+
+function saveSettings(patch, doneText) {
+  state.saving = true;
+  api('saveSettings', patch).then(function (data) {
+    state.settings = data.settings;
+    state.saving = false;
+    render();
+    if (doneText) toast(doneText);
+  }).catch(function (err) {
+    state.saving = false;
+    render();
+    toast('Не сохранилось: ' + err.message);
+  });
+}
+
+function bind() {
+  document.querySelectorAll('[data-period]').forEach(function (b) {
+    b.onclick = function () { state.period = b.dataset.period; render(); };
+  });
+  document.querySelectorAll('[data-tab]').forEach(function (b) {
+    b.onclick = function () {
+      state.tab = b.dataset.tab; state.selected = null; state.adding = false; render();
+      window.scrollTo(0, 0);
+    };
+  });
+  document.querySelectorAll('[data-go]').forEach(function (b) {
+    b.onclick = function () {
+      state.tab = b.dataset.go; render();
+      var search = document.getElementById('search');
+      if (search) search.focus();
+    };
+  });
+  document.querySelectorAll('[data-tx]').forEach(function (b) {
+    b.onclick = function () { state.selected = Number(b.dataset.tx); state.adding = false; render(); };
+  });
+  document.querySelectorAll('[data-filter]').forEach(function (b) {
+    b.onclick = function () { state.filter = b.dataset.filter; state.selected = null; render(); };
+  });
+  document.querySelectorAll('[data-toggle]').forEach(function (b) {
+    b.onclick = function () {
+      var key = b.dataset.toggle;
+      var next = Number(state.settings[key]) === 1 ? 0 : 1;
+      state.settings[key] = next; render();
+      var patch = {}; patch[key] = next;
+      saveSettings(patch, 'Сохранено');
+    };
+  });
+
+  var search = document.getElementById('search');
+  if (search) search.oninput = function (e) {
+    state.query = e.target.value;
+    var pos = e.target.selectionStart;
+    render();
+    var next = document.getElementById('search');
+    next.focus();
+    try { next.setSelectionRange(pos, pos); } catch (err) { /* ignore */ }
+  };
+
+  var openAdd = document.getElementById('openAdd');
+  if (openAdd) openAdd.onclick = function () { state.adding = true; state.selected = null; render(); };
+  var cancelAdd = document.getElementById('cancelAdd');
+  if (cancelAdd) cancelAdd.onclick = function () { state.adding = false; render(); };
+  var saveAdd = document.getElementById('saveAdd');
+  if (saveAdd) saveAdd.onclick = function () {
+    var merchant = document.getElementById('addName').value.trim();
+    var amount = parseFloat(document.getElementById('addAmount').value.replace(',', '.'));
+    if (!merchant || !amount || amount <= 0) { toast('Нужны описание и сумма больше нуля'); return; }
+    state.saving = true; render();
+    api('addManual', {
+      merchant: merchant, amount: amount,
+      category: document.getElementById('addCat').value,
+      note: document.getElementById('addNote').value.trim()
+    }).then(function (data) {
+      state.payments.push(data.payment);
+      state.adding = false; state.saving = false;
+      render(); toast('Расход добавлен');
+    }).catch(function (err) {
+      state.saving = false; render(); toast('Не добавилось: ' + err.message);
+    });
+  };
+
+  var closeDetail = document.getElementById('closeDetail');
+  if (closeDetail) closeDetail.onclick = function () { state.selected = null; render(); };
+  var saveCat = document.getElementById('saveCat');
+  if (saveCat) saveCat.onclick = function () {
+    var category = document.getElementById('catSelect').value;
+    var id = state.selected;
+    state.saving = true; render();
+    api('setCategory', {id: id, category: category}).then(function (data) {
+      state.payments.forEach(function (p) { if (p.id === id) p.category = category; });
+      if (data.rule) {
+        var found = false;
+        state.rules.forEach(function (r) {
+          if (r.merchant === data.rule) { r.category = category; found = true; }
+        });
+        if (!found) state.rules.push({merchant: data.rule, category: category});
+      }
+      state.saving = false;
+      render(); toast('Категория сохранена, правило выучено');
+    }).catch(function (err) {
+      state.saving = false; render(); toast('Не сохранилось: ' + err.message);
+    });
+  };
+
+  var budget = document.getElementById('budgetInput');
+  if (budget) budget.onchange = function (e) {
+    var v = parseFloat(String(e.target.value).replace(',', '.'));
+    if (v > 0) saveSettings({budget: v}, 'Лимит сохранён');
+    else { toast('Лимит должен быть больше нуля'); render(); }
+  };
+  var threshold = document.getElementById('thresholdInput');
+  if (threshold) threshold.onchange = function (e) {
+    var v = parseFloat(String(e.target.value).replace(',', '.'));
+    if (v >= 0) saveSettings({threshold: v}, 'Порог сохранён');
+    else { toast('Порог не может быть отрицательным'); render(); }
+  };
+
+  var exportBtn = document.getElementById('exportBtn');
+  if (exportBtn) exportBtn.onclick = function () {
+    var csv = 'date;merchant;category;amount;card;source;note\n' +
+      sortedDesc(state.payments).map(function (p) {
+        return [p.date, p.merchant, p.category, p.amount, p.card, p.source, p.note]
+          .map(function (v) { return '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"'; })
+          .join(';');
+      }).join('\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], {type: 'text/csv;charset=utf-8'}));
+    a.download = 'apple-pay-log.csv';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    toast('CSV готов');
+  };
+}
+
+applyTheme();
+if (initData) load(); else render();
+</script>
+</body>
+</html>
