@@ -151,7 +151,7 @@ function api(action, payload) {
   return fetch(API_URL, {
     method: 'POST',
     headers: {'Content-Type': 'text/plain;charset=utf-8'},
-    body: JSON.stringify({action: action, initData: initData, payload: payload || {}}),
+    body: JSON.stringify(Object.assign({action: action, initData: initData}, payload || {})),
     signal: controller ? controller.signal : undefined
   }).then(function (res) {
     if (timer) clearTimeout(timer);
@@ -163,8 +163,7 @@ function api(action, payload) {
     if (!data.ok) {
       var messages = {
         unauthorized: 'Доступ запрещён: приложение открыто не владельцем.',
-        owner_not_bound: 'Владелец ещё не привязан. Открой бота и нажми /start.',
-        bot_not_configured: 'Бот ещё не настроен на сервере (нет BOT_TOKEN).'
+        duplicate: 'Такая оплата уже есть в таблице (тот же день, магазин и сумма).'
       };
       throw new Error(messages[data.error] || ('Ошибка сервера: ' + data.error));
     }
@@ -178,13 +177,51 @@ function api(action, payload) {
   });
 }
 
+var CATEGORIES = ['Еда','Автомобиль','Топливо','Красота и подарки','Здоровье','Дом','Подписки','Развлечения','Транспорт','Прочее'];
+function autoCategory(merchant) {
+  var m = String(merchant || '').toLowerCase();
+  var rules = [
+    ['Топливо', ['orlen','bp ','shell','circle k','moya','amic','lotos','paliw','stacja']],
+    ['Автомобиль', ['myjnia','мойка','car wash','warsztat','opony','autoczęści','inter cars']],
+    ['Еда', ['biedronka','lidl','kaufland','żabka','zabka','auchan','carrefour','netto','aldi','dino','stokrotka','piekarnia','restaurac','mcdonald','kfc','burger','pizza','kebab']],
+    ['Красота и подарки', ['rossmann','hebe','douglas','sephora','perfum']],
+    ['Здоровье', ['apteka','pharmacy','dent','stomatolog','lekarz','przychodnia']],
+    ['Дом', ['castorama','leroy','ikea','obi','jysk','action','pepco']],
+    ['Подписки', ['spotify','netflix','youtube','apple.com','icloud','hbo','disney']],
+    ['Транспорт', ['mpk','jakdojade','uber','bolt','freenow','pkp','intercity']],
+    ['Развлечения', ['steam','kino','cinema','empik']]
+  ];
+  for (var i = 0; i < rules.length; i++) {
+    for (var j = 0; j < rules[i][1].length; j++) {
+      if (m.indexOf(rules[i][1][j]) !== -1) return rules[i][0];
+    }
+  }
+  return 'Прочее';
+}
+function localGet(key, fallback) {
+  try { var v = localStorage.getItem('apl_' + key); return v ? JSON.parse(v) : fallback; }
+  catch (e) { return fallback; }
+}
+function localSet(key, value) {
+  try { localStorage.setItem('apl_' + key, JSON.stringify(value)); } catch (e) { /* ignore */ }
+}
 function load() {
   state.loading = true; state.error = null; render();
-  api('bootstrap').then(function (data) {
-    state.payments = data.payments || [];
-    state.settings = data.settings;
-    state.categories = data.categories || [];
-    state.rules = data.rules || [];
+  state.settings = Object.assign(
+    {budget: 3000, threshold: 200, notify: 1, large: 1, evening: 1, weekly: 1},
+    localGet('settings', {}));
+  state.categories = CATEGORIES;
+  state.rules = localGet('rules', []);
+  api('list', {limit: 1000}).then(function (data) {
+    var ruleMap = {};
+    state.rules.forEach(function (r) { ruleMap[r.merchant.toLowerCase()] = r.category; });
+    state.payments = (data.items || []).map(function (it) {
+      return {
+        id: it.row, date: it.date, merchant: it.merchant, amount: it.amount,
+        card: it.card, source: it.source, note: '',
+        category: ruleMap[String(it.merchant).toLowerCase()] || autoCategory(it.merchant)
+      };
+    });
     state.loading = false;
     render();
   }).catch(function (err) {
@@ -489,17 +526,10 @@ function render() {
 }
 
 function saveSettings(patch, doneText) {
-  state.saving = true;
-  api('saveSettings', patch).then(function (data) {
-    state.settings = data.settings;
-    state.saving = false;
-    render();
-    if (doneText) toast(doneText);
-  }).catch(function (err) {
-    state.saving = false;
-    render();
-    toast('Не сохранилось: ' + err.message);
-  });
+  Object.assign(state.settings, patch);
+  localSet('settings', state.settings);
+  render();
+  if (doneText) toast(doneText);
 }
 
 function bind() {
@@ -554,15 +584,17 @@ function bind() {
     var merchant = document.getElementById('addName').value.trim();
     var amount = parseFloat(document.getElementById('addAmount').value.replace(',', '.'));
     if (!merchant || !amount || amount <= 0) { toast('Нужны описание и сумма больше нуля'); return; }
+    var chosenCat = document.getElementById('addCat').value;
     state.saving = true; render();
-    api('addManual', {
-      merchant: merchant, amount: amount,
-      category: document.getElementById('addCat').value,
-      note: document.getElementById('addNote').value.trim()
-    }).then(function (data) {
-      state.payments.push(data.payment);
+    api('add', {merchant: merchant, amount: amount}).then(function () {
+      var rules = localGet('rules', []).filter(function (r) {
+        return r.merchant.toLowerCase() !== merchant.toLowerCase();
+      });
+      rules.push({merchant: merchant, category: chosenCat});
+      localSet('rules', rules);
       state.adding = false; state.saving = false;
-      render(); toast('Расход добавлен');
+      toast('Расход добавлен');
+      load();
     }).catch(function (err) {
       state.saving = false; render(); toast('Не добавилось: ' + err.message);
     });
@@ -573,22 +605,18 @@ function bind() {
   var saveCat = document.getElementById('saveCat');
   if (saveCat) saveCat.onclick = function () {
     var category = document.getElementById('catSelect').value;
-    var id = state.selected;
-    state.saving = true; render();
-    api('setCategory', {id: id, category: category}).then(function (data) {
-      state.payments.forEach(function (p) { if (p.id === id) p.category = category; });
-      if (data.rule) {
-        var found = false;
-        state.rules.forEach(function (r) {
-          if (r.merchant === data.rule) { r.category = category; found = true; }
-        });
-        if (!found) state.rules.push({merchant: data.rule, category: category});
-      }
-      state.saving = false;
-      render(); toast('Категория сохранена, правило выучено');
-    }).catch(function (err) {
-      state.saving = false; render(); toast('Не сохранилось: ' + err.message);
+    var tx = state.payments.filter(function (p) { return p.id === state.selected; })[0];
+    if (!tx) return;
+    var rules = localGet('rules', []).filter(function (r) {
+      return r.merchant.toLowerCase() !== tx.merchant.toLowerCase();
     });
+    rules.push({merchant: tx.merchant, category: category});
+    localSet('rules', rules);
+    state.rules = rules;
+    state.payments.forEach(function (p) {
+      if (p.merchant.toLowerCase() === tx.merchant.toLowerCase()) p.category = category;
+    });
+    render(); toast('Категория сохранена, магазин запомнен');
   };
 
   var budget = document.getElementById('budgetInput');
