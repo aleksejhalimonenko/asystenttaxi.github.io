@@ -3333,3 +3333,6 @@ function renderPlaceholder() {
 // ── INIT ───────────────────────────────────────────────
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadData); else loadData();
 window.addEventListener('popstate', loadData);
+// Safari может вернуть главную из снимка (bfcache) со старым кодом и пустыми
+// карточками расхода/стоимости — при таком возврате перезагружаемся начисто.
+window.addEventListener('pageshow', function(e) { if (e.persisted) location.reload(); });
