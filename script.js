@@ -550,7 +550,7 @@ function renderHome(data) {
           '<div class="hw-icon accent"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>' +
           '<div class="hw-lbl">Расход газа</div>' +
         '</div>' +
-        '<div class="hw-val accent" id="hwKmWeekVal">—<span class="hw-u"> км</span></div>' +
+        '<div class="hw-val accent" id="hwKmWeekVal">—<span class="hw-u"> л/100</span></div>' +
         '<div class="hw-sub" id="hwKmWeekSub">загрузка…</div>' +
       '</div>' +
 
@@ -729,6 +729,8 @@ function _populateHomeFromFuelCache() {
     }
 
     // Расход газа в первой мини-карточке (среднее последних 5 газовых)
+    const hwKmVal = document.getElementById('hwKmWeekVal');
+    const hwKmSub = document.getElementById('hwKmWeekSub');
     if (hwKmVal && gasData.length >= 1) {
       var last5c = gasData.slice(-5);
       var avgConsHome = last5c.reduce((s,e) => s + parseFloat(e.fuelConsumption), 0) / last5c.length;
