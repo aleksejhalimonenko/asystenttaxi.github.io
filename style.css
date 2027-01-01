@@ -1728,3 +1728,33 @@ input, select, textarea, .form-inp, .form-select, .fuel-date, .svc-desc, .search
 .empty-state { text-align: center; padding: 28px 20px; }
 .empty-state-title { font-size: 15px; font-weight: 600; color: #111; }
 .empty-state-hint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+/* Главная 01.01.2027: синяя карточка «Неделя» + сетка 2×2 */
+.week-card {
+  margin-top: 12px; border-radius: 18px; padding: 16px; color: #fff;
+  background: linear-gradient(135deg, #0a84ff, #0066d6);
+  box-shadow: 0 6px 18px rgba(10,132,255,.28); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.week-card:active { transform: scale(0.99); }
+.week-top { display: flex; justify-content: space-between; align-items: baseline; }
+.week-lbl { font-size: 11px; letter-spacing: .08em; font-weight: 700; color: rgba(255,255,255,.75); }
+.week-tag { font-size: 12px; opacity: .85; }
+.week-grid { display: flex; gap: 14px; margin-top: 8px; }
+.week-col { flex: 1; min-width: 0; }
+.week-div { width: 1px; background: rgba(255,255,255,.3); }
+.week-val { font-size: 30px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+.week-u { font-size: 14px; font-weight: 600; opacity: .8; }
+.week-sub { font-size: 12px; opacity: .85; margin-top: 2px; line-height: 1.35; }
+.hw-grid { grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+#hw-range { display: block; }
+.hw { padding: 14px; text-align: left; }
+.hw-top { justify-content: flex-start; margin-bottom: 0; }
+.hw-lbl { font-size: 12px; font-weight: 600; }
+.hw-val { font-size: 24px; font-weight: 800; margin: 4px 0 2px; white-space: nowrap; }
+.hw-val.accent { color: #0a84ff; }
+.hw-val.orange { color: #ff9500; }
+.hw-val.green { color: #30d158; }
+.hw-val.red { color: #ff3b30; }
+.hw-u { font-size: 12px; font-weight: 600; }
+.hw-sub { font-size: 12px; }

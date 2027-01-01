@@ -532,6 +532,16 @@ function renderHome(data) {
       _oilCaps +
     '</div>';
 
+  const weekHTML =
+    '<div class="week-card" id="weekCard" onclick="location.href=\'?page=fuel\'">' +
+      '<div class="week-top"><span class="week-lbl" id="weekLbl">НЕДЕЛЯ</span><span class="week-tag" id="weekTag"></span></div>' +
+      '<div class="week-grid">' +
+        '<div class="week-col"><div class="week-val" id="weekKmVal">—<span class="week-u"> км</span></div><div class="week-sub" id="weekKmSub">загрузка…</div></div>' +
+        '<div class="week-div"></div>' +
+        '<div class="week-col"><div class="week-val" id="weekFuelVal">—<span class="week-u"> zł</span></div><div class="week-sub" id="weekFuelSub">загрузка…</div></div>' +
+      '</div>' +
+    '</div>';
+
   const widgetsHTML =
     '<div class="hw-grid">' +
 
@@ -544,13 +554,13 @@ function renderHome(data) {
         '<div class="hw-sub" id="hwKmWeekSub">загрузка…</div>' +
       '</div>' +
 
-      '<div class="hw" id="hw-fuel-week" onclick="location.href=\'?page=fuel\'">' +
+      '<div class="hw" id="hw-fuel-month" onclick="location.href=\'?page=fuel\'">' +
         '<div class="hw-top">' +
           '<div class="hw-icon orange"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 22V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14"/><path d="M17 12h1a2 2 0 0 1 2 2v1a2 2 0 0 0 4 0V9l-3-3"/><path d="M3 22h18"/><path d="M7 14h4"/><path d="M7 10h4"/></svg></div>' +
-          '<div class="hw-lbl">Топливо / нед.</div>' +
+          '<div class="hw-lbl" id="hwFuelMonthLbl">Топливо · месяц</div>' +
         '</div>' +
-        '<div class="hw-val orange" id="hwFuelWeekVal">—<span class="hw-u"> zł</span></div>' +
-        '<div class="hw-sub" id="hwFuelWeekSub">загрузка…</div>' +
+        '<div class="hw-val orange" id="hwFuelMonthVal">—<span class="hw-u"> zł</span></div>' +
+        '<div class="hw-sub" id="hwFuelMonthSub">загрузка…</div>' +
       '</div>' +
 
       '<div class="hw" id="hw-range" onclick="location.href=\'?page=fuel\'">' +
@@ -565,7 +575,7 @@ function renderHome(data) {
       '<div class="hw" id="hw-km-cost" onclick="location.href=\'?page=fuel\'">' +
         '<div class="hw-top">' +
           '<div class="hw-icon orange hw-icon-cost"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 1 0 0 7h5a3.5 3.5 0 1 1 0 7H6"/></svg></div>' +
-          '<div class="hw-lbl">за 1 км</div>' +
+          '<div class="hw-lbl">Стоимость 1 км</div>' +
         '</div>' +
         '<div class="hw-val orange" id="hwKmCostVal">—<span class="hw-u"> zł</span></div>' +
         '<div class="hw-sub" id="hwKmCostSub">загрузка…</div>' +
@@ -576,6 +586,7 @@ function renderHome(data) {
   DOM.pageContent.innerHTML =
     '<div class="anim">' +
     heroHTML +
+    weekHTML +
     widgetsHTML +
     remHTML + sparkHTML + quickHTML +
     '</div>';
@@ -668,28 +679,36 @@ function _populateHomeFromFuelCache() {
       }
     }
 
-    // ── 2. Виджет: Пробег / нед ──────────────────────────────────────────
-    const weekKm = _calcWeeklyKm(fuelData);
-    const hwKmVal = document.getElementById('hwKmWeekVal');
-    const hwKmSub = document.getElementById('hwKmWeekSub');
-    if (hwKmVal && weekKm !== null) {
-      hwKmVal.innerHTML = weekKm.km.toLocaleString('ru') + '<span class="hw-u"> км/нед.</span>';
-      if (hwKmSub) hwKmSub.textContent = weekKm.label;
-    } else if (hwKmVal) {
-      hwKmVal.innerHTML = '—<span class="hw-u"> км</span>';
-      if (hwKmSub) hwKmSub.textContent = 'нет данных';
+    // ── 2. Карточка «Неделя»: км по одометру + деньги с разбивкой ────────
+    const week = _calcWeek(fuelData);
+    const weekKmVal = document.getElementById('weekKmVal');
+    if (weekKmVal && week) {
+      document.getElementById('weekLbl').textContent = 'НЕДЕЛЯ · ' + week.rangeLbl;
+      document.getElementById('weekTag').textContent = week.current ? 'текущая' : 'прошлая';
+      weekKmVal.innerHTML = week.km.toLocaleString('ru') + '<span class="week-u"> км</span>';
+      document.getElementById('weekKmSub').innerHTML =
+        'проехал за неделю<br>' + week.fromKm.toLocaleString('ru') + ' → ' + week.toKm.toLocaleString('ru');
+      document.getElementById('weekFuelVal').innerHTML =
+        _fmtZl(week.cost) + '<span class="week-u"> zł</span>';
+      document.getElementById('weekFuelSub').innerHTML =
+        'топливо: газ ' + _fmtZl(week.gas) + ' zł<br>бензин ' + _fmtZl(week.petrol) + ' zł';
+    } else if (weekKmVal) {
+      weekKmVal.innerHTML = '—<span class="week-u"> км</span>';
+      document.getElementById('weekKmSub').textContent = 'нет данных';
+      document.getElementById('weekFuelSub').textContent = 'нет данных';
     }
 
-    // ── 3. Виджет: Топливо / нед ─────────────────────────────────────────
-    const weekFuel = _calcWeeklyFuelCost(fuelData);
-    const hwFuelVal = document.getElementById('hwFuelWeekVal');
-    const hwFuelSub = document.getElementById('hwFuelWeekSub');
-    if (hwFuelVal && weekFuel !== null) {
-      hwFuelVal.innerHTML = weekFuel.cost.toFixed(0) + '<span class="hw-u"> zł</span>';
-      if (hwFuelSub) hwFuelSub.textContent = weekFuel.label;
-    } else if (hwFuelVal) {
-      hwFuelVal.innerHTML = '—<span class="hw-u"> zł</span>';
-      if (hwFuelSub) hwFuelSub.textContent = 'нет данных';
+    // ── 3. Виджет: Топливо за месяц ──────────────────────────────────────
+    const monthFuel = _calcMonthlyFuelCost(fuelData);
+    const hwMonthVal = document.getElementById('hwFuelMonthVal');
+    if (hwMonthVal && monthFuel) {
+      document.getElementById('hwFuelMonthLbl').textContent = 'Топливо · ' + monthFuel.monthLbl;
+      hwMonthVal.innerHTML = _fmtZl(monthFuel.cost) + '<span class="hw-u"> zł</span>';
+      document.getElementById('hwFuelMonthSub').textContent =
+        'газ ' + _fmtZl(monthFuel.gas) + ' · бензин ' + _fmtZl(monthFuel.petrol);
+    } else if (hwMonthVal) {
+      hwMonthVal.innerHTML = '—<span class="hw-u"> zł</span>';
+      document.getElementById('hwFuelMonthSub').textContent = 'нет данных';
     }
 
     // ── 4. Виджет: Запас хода ────────────────────────────────────────────
@@ -703,7 +722,7 @@ function _populateHomeFromFuelCache() {
       const avgCons = last5.reduce((s,e) => s + parseFloat(e.fuelConsumption), 0) / last5.length;
       const rangeKm = Math.round((TANK / avgCons) * 100);
       hwRangeVal.innerHTML = rangeKm.toLocaleString('ru') + '<span class="hw-u"> км</span>';
-      if (hwRangeSub) hwRangeSub.textContent = `полный бак ${TANK} л · ${avgCons.toFixed(1).replace('.', ',')} л/100, последние 5 заправок`;
+      if (hwRangeSub) hwRangeSub.textContent = `полный бак ${TANK} л`;
     } else if (hwRangeVal) {
       hwRangeVal.innerHTML = '—<span class="hw-u"> км</span>';
       if (hwRangeSub) hwRangeSub.textContent = 'нет данных газа';
@@ -714,7 +733,7 @@ function _populateHomeFromFuelCache() {
       var last5c = gasData.slice(-5);
       var avgConsHome = last5c.reduce((s,e) => s + parseFloat(e.fuelConsumption), 0) / last5c.length;
       hwKmVal.innerHTML = avgConsHome.toFixed(2).replace('.', ',') + '<span class="hw-u"> л/100</span>';
-      if (hwKmSub) hwKmSub.textContent = 'последние 5 заправок' + (weekKm ? ' · ' + weekKm.km.toLocaleString('ru') + ' км/нед.' : '');
+      if (hwKmSub) hwKmSub.textContent = 'последние 5 заправок';
     }
 
     // ── 5. Виджет: Стоимость 1 км ────────────────────────────────────────
@@ -743,7 +762,7 @@ function _populateHomeFromFuelCache() {
             const val = hwCostCard.querySelector('.hw-val');
             if (val) val.className = 'hw-val ' + (isGas ? 'orange' : 'red');
           }
-          if (hwCostSub) hwCostSub.textContent = (isGas ? 'режим ГБО' : 'чистый бензин') + ' · последние 5 заправок';
+          if (hwCostSub) hwCostSub.textContent = isGas ? 'режим ГБО' : 'чистый бензин';
         }
       }
     }
@@ -769,35 +788,61 @@ function _populateHomeFromFuelCache() {
   } catch(err) { console.warn('home cache:', err); }
 }
 
-// Пробег за текущую/прошлую неделю
-function _calcWeeklyKm(fuelData) {
-  const now = new Date();
-  const ws = getWeekStart(now);
-  const we = new Date(ws); we.setDate(ws.getDate()+6); we.setHours(23,59,59,999);
-  const weekFills = fuelData.filter(e => isDateInRange(e.date, ws, we));
-  const km = weekFills.reduce((s,e) => s + (parseFloat(e.distance)||0), 0);
-  if (km > 0) return { km: Math.round(km), label: 'текущая неделя' };
-  const ps = getWeekStart(now, 1);
-  const pe = new Date(ps); pe.setDate(ps.getDate()+6); pe.setHours(23,59,59,999);
-  const prevFills = fuelData.filter(e => isDateInRange(e.date, ps, pe));
-  const prevKm = prevFills.reduce((s,e) => s + (parseFloat(e.distance)||0), 0);
-  if (prevKm > 0) return { km: Math.round(prevKm), label: 'прошлая неделя' };
+// Формат денег: 1 220,59
+function _fmtZl(v) {
+  return Number(v || 0).toLocaleString('ru', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+// Неделя (текущая, если пустая — прошлая): км по одометру, не суммой distance.
+// Бензиновая заправка с большим distance неделю не ломает.
+function _calcWeek(fuelData) {
+  const months = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+  const sorted = [...fuelData]
+    .filter(e => parseFloat(e.mileage) > 0 && !isNaN(parseCustomDate(e.date)))
+    .sort((a,b) => parseCustomDate(a.date) - parseCustomDate(b.date) || parseFloat(a.mileage) - parseFloat(b.mileage));
+  for (let back = 0; back <= 1; back++) {
+    const ws = getWeekStart(new Date(), back);
+    const we = new Date(ws); we.setDate(ws.getDate()+6); we.setHours(23,59,59,999);
+    const fills = sorted.filter(e => isDateInRange(e.date, ws, we));
+    if (!fills.length) continue;
+    const before = sorted.filter(e => parseCustomDate(e.date) < ws);
+    const toKm = Math.round(parseFloat(fills[fills.length-1].mileage));
+    const fromKm = before.length
+      ? Math.round(parseFloat(before[before.length-1].mileage))
+      : Math.round(parseFloat(fills[0].mileage) - (parseFloat(fills[0].distance) || 0));
+    let gas = 0, petrol = 0;
+    fills.forEach(e => {
+      if ((e.fuelType||'').toLowerCase().includes('газ')) gas += parseFloat(e.totalCost) || 0;
+      else petrol += parseFloat(e.totalCost) || 0;
+    });
+    return {
+      current: back === 0,
+      rangeLbl: (ws.getDate() + ' ' + months[ws.getMonth()] + ' — ' + we.getDate() + ' ' + months[we.getMonth()]).toUpperCase(),
+      km: Math.max(0, toKm - fromKm), fromKm, toKm,
+      cost: gas + petrol, gas, petrol
+    };
+  }
   return null;
 }
 
-// Расход на топливо за текущую/прошлую неделю
-function _calcWeeklyFuelCost(fuelData) {
+// Топливо за месяц: текущий, если заправок ещё нет — прошлый с честной подписью
+function _calcMonthlyFuelCost(fuelData) {
+  const months = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
   const now = new Date();
-  const ws = getWeekStart(now);
-  const we = new Date(ws); we.setDate(ws.getDate()+6); we.setHours(23,59,59,999);
-  const weekFills = fuelData.filter(e => isDateInRange(e.date, ws, we));
-  const cost = weekFills.reduce((s,e) => s + (parseFloat(e.totalCost)||0), 0);
-  if (cost > 0) return { cost, label: 'текущая неделя' };
-  const ps = getWeekStart(now, 1);
-  const pe = new Date(ps); pe.setDate(ps.getDate()+6); pe.setHours(23,59,59,999);
-  const prevFills = fuelData.filter(e => isDateInRange(e.date, ps, pe));
-  const prevCost = prevFills.reduce((s,e) => s + (parseFloat(e.totalCost)||0), 0);
-  if (prevCost > 0) return { cost: prevCost, label: 'прошлая неделя' };
+  for (let back = 0; back <= 1; back++) {
+    const m = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    const fills = fuelData.filter(e => {
+      const d = parseCustomDate(e.date);
+      return !isNaN(d) && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
+    });
+    if (!fills.length) continue;
+    let gas = 0, petrol = 0;
+    fills.forEach(e => {
+      if ((e.fuelType||'').toLowerCase().includes('газ')) gas += parseFloat(e.totalCost) || 0;
+      else petrol += parseFloat(e.totalCost) || 0;
+    });
+    return { monthLbl: months[m.getMonth()], cost: gas + petrol, gas, petrol };
+  }
   return null;
 }
 
